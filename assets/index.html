@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Auto English</title>
+<link rel="stylesheet" href="app.css" />
+</head>
+<body>
+<main id="app">
+  <header class="head">
+    <div class="head-text">
+      <h1 class="brand">Auto English</h1>
+      <p class="sub" id="subtitle">单词分发 · 六字段词表与逐条朗读</p>
+    </div>
+    <div class="head-actions">
+      <button id="btn-settings-top" class="icon gear" type="button" title="设置" aria-label="设置" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+          <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M19.1 13.6a7.6 7.6 0 0 0 0-3.2l1.7-1.2-1.6-2.8-2 .7a7.5 7.5 0 0 0-2.8-1.6L14 3h-4l-.4 2.5a7.5 7.5 0 0 0-2.8 1.6l-2-.7L3.2 9.2l1.7 1.2a7.6 7.6 0 0 0 0 3.2l-1.7 1.2 1.6 2.8 2-.7a7.5 7.5 0 0 0 2.8 1.6L10 21h4l.4-2.5a7.5 7.5 0 0 0 2.8-1.6l2 .7 1.6-2.8-1.7-1.2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+  <p id="platform" class="caps platform-line"></p>
+
+  <!-- 词表 -->
+  <section class="view" data-view="list">
+    <div id="voice-error" class="voice-error" hidden>
+      <p class="voice-error-text" id="voice-error-text"></p>
+      <div class="actions">
+        <button id="btn-voice-error-selftest" class="outline" type="button">自检</button>
+        <button id="btn-voice-error-close" class="outline" type="button">知道了</button>
+      </div>
+    </div>
+
+    <button id="voice-chip" class="voice-chip" type="button" hidden></button>
+
+    <div id="stats" class="stats-card" hidden>
+      <div class="metrics">
+        <div class="stat"><b id="stat-total">0</b><span>词条</span></div>
+        <div class="stat"><b id="stat-mastered">0</b><span>已掌握</span></div>
+        <div class="stat"><b id="stat-pending">0</b><span>待补全</span></div>
+        <div class="stat"><b id="stat-ready">—</b><span>语音</span></div>
+      </div>
+      <div class="meter" role="progressbar" aria-label="掌握进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="meter">
+        <i id="meter-fill"></i>
+      </div>
+      <p class="meter-label" id="meter-label">掌握进度 0%</p>
+    </div>
+
+    <div class="list-tools">
+      <input id="search" class="input search" type="search" placeholder="搜索单词或释义" />
+      <button id="btn-learn" class="chip" type="button" aria-pressed="false">学习模式</button>
+    </div>
+    <div class="list-tools second">
+      <button id="btn-only-unknown" class="chip" type="button" aria-pressed="false">只看生词</button>
+      <button id="btn-collapse" class="chip" type="button" aria-pressed="false">收起分组</button>
+      <button id="btn-play-all" class="chip" type="button">顺序朗读</button>
+      <button id="btn-stop" class="chip danger" type="button" hidden>停止</button>
+    </div>
+
+    <p id="batch-title" class="batch-title" hidden></p>
+    <div id="entry-groups"></div>
+    <div id="empty" class="empty-state">
+      <div class="empty-mark" aria-hidden="true"><span>Aa</span></div>
+      <p class="empty-title">还没有词表</p>
+      <p class="empty-hint">粘一段词书文字，或拍张照片让它自己认。</p>
+      <div class="actions center">
+        <button id="btn-empty-paste" class="primary" type="button">粘贴词表</button>
+        <button id="btn-empty-photo" class="outline" type="button">拍照识词</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 记忆 -->
+  <section class="view" data-view="review" hidden>
+    <div class="stats" id="review-stats">
+      <div class="stat"><b id="rv-due">0</b><span>待复习</span></div>
+      <div class="stat"><b id="rv-done">0</b><span>今日已复习</span></div>
+      <div class="stat"><b id="rv-mastered">0</b><span>已掌握</span></div>
+      <div class="stat"><b id="rv-total">0</b><span>总词条</span></div>
+    </div>
+
+    <div id="review-card" class="card">
+      <p class="caps" id="rv-progress">—</p>
+      <p id="card-pos" class="pos"></p>
+      <p id="card-en" class="card-en"></p>
+      <p id="card-zh" class="card-zh">点「显示释义」再自评</p>
+      <div class="actions wrap">
+        <button id="btn-reveal" class="outline" type="button">显示释义</button>
+        <button id="btn-good" class="primary" type="button" disabled>认识</button>
+        <button id="btn-again" class="outline" type="button" disabled>不认识</button>
+        <button id="btn-skip" class="outline" type="button">跳过</button>
+      </div>
+      <p class="hint">「认识」按 1→3→7→15→30 天往后排；连续记住 3 次记为已掌握。</p>
+    </div>
+    <div id="review-summary" class="card summary-card" hidden>
+      <p class="caps">这一轮</p>
+      <p class="summary-line"><b id="sum-good">0</b> 认识 · <b id="sum-bad">0</b> 没想起来</p>
+      <p class="hint">答对率 <span id="sum-rate">—</span>；记不住的会回到今天的队列。</p>
+      <div class="actions center">
+        <button id="btn-review-again" class="outline" type="button">再复习一轮</button>
+      </div>
+    </div>
+    <div id="review-empty" class="empty-state small" hidden>
+      <div class="empty-mark" aria-hidden="true"><span>忆</span></div>
+      <p class="empty-title">今天没有要复习的词</p>
+      <p class="empty-hint">去词表里加几个，或者在「设置」里把重复遍数调高一点。</p>
+    </div>
+  </section>
+
+  <!-- 闯关 -->
+  <section class="view" data-view="quest" hidden>
+    <div class="quest-head">
+      <div>
+        <p class="label">自定义闯关</p>
+        <p class="hint" id="quest-sub">用当前词表出题：看词选义、看义选词、听音辨词。</p>
+      </div>
+      <button id="btn-quest-new" class="primary" type="button">新建关卡</button>
+    </div>
+
+    <div id="mistake-block" class="block" hidden>
+      <div class="quest-head">
+        <div>
+          <p class="label">错词本</p>
+          <p class="hint" id="mistake-hint">答错或标「不认识」的词会收在这里。</p>
+        </div>
+        <button id="btn-mistake-start" class="outline" type="button">用错词开一关</button>
+      </div>
+      <div id="mistake-list" class="mistake-list"></div>
+    </div>
+
+    <div id="quest-create" class="block" hidden>
+      <p class="label">新建关卡</p>
+      <input id="quest-name" class="input" placeholder="关卡名，例如：Unit 3 冲刺" />
+      <div class="field">
+        <label for="quest-source">出题范围</label>
+        <select id="quest-source" class="select">
+          <option value="all">当前词表全部</option>
+          <option value="unknown">只看未掌握</option>
+          <option value="manual">手动勾选</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>题型（至少选一种）</label>
+        <div class="checks" id="quest-types">
+          <label class="check"><input type="checkbox" value="en2zh" checked /> 看词选义</label>
+          <label class="check"><input type="checkbox" value="zh2en" checked /> 看义选词</label>
+          <label class="check"><input type="checkbox" value="listen" checked /> 听音辨词</label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="quest-count">题目数量</label>
+        <select id="quest-count" class="select">
+          <option value="5">5 题</option>
+          <option value="10" selected>10 题</option>
+          <option value="20">20 题</option>
+          <option value="0">全部</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quest-count-custom">自己定题量</label>
+        <input id="quest-count-custom" class="input" type="number" min="3" max="200" inputmode="numeric" placeholder="留空就用上面选的" />
+      </div>
+      <div class="field">
+        <label for="quest-options-count">每题选项数</label>
+        <select id="quest-options-count" class="select">
+          <option value="2">2 个（难）</option>
+          <option value="3">3 个</option>
+          <option value="4" selected>4 个（默认）</option>
+          <option value="5">5 个</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quest-heart-limit">机会数</label>
+        <select id="quest-heart-limit" class="select">
+          <option value="1">1 次</option>
+          <option value="3" selected>3 次</option>
+          <option value="5">5 次</option>
+          <option value="0">无限</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quest-timer">每题限时</label>
+        <select id="quest-timer" class="select">
+          <option value="0" selected>不限时</option>
+          <option value="5">5 秒（快问快答）</option>
+          <option value="10">10 秒</option>
+          <option value="20">20 秒</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="quest-order">出题顺序</label>
+        <select id="quest-order" class="select">
+          <option value="random" selected>打乱</option>
+          <option value="wordlist">按词表顺序</option>
+        </select>
+      </div>
+      <label class="check"><input id="quest-replay" type="checkbox" /> 答错的题最后再练一遍</label>
+      <div id="quest-pick" class="pick-list" hidden></div>
+      <div class="actions">
+        <button id="btn-quest-start" class="primary" type="button">开始闯关</button>
+        <button id="btn-quest-cancel" class="outline" type="button">取消</button>
+      </div>
+    </div>
+
+    <div id="quest-list" class="quest-list"></div>
+    <p id="quest-empty" class="empty-state small">
+      <span class="empty-hint">还没有关卡。点「新建关卡」，用当前词表出一组题。</span>
+    </p>
+
+    <div id="quest-play" class="quest-play" hidden>
+      <div class="quest-bar">
+        <div class="hearts" id="quest-hearts" aria-label="剩余机会">♥♥♥</div>
+        <div class="quest-progress"><i id="quest-progress-fill"></i></div>
+        <span class="caps quest-combo" id="quest-combo" hidden>连击 ×0</span>
+        <span class="caps" id="quest-timer" hidden>10s</span>
+        <span class="caps" id="quest-counter">1 / 10</span>
+      </div>
+
+      <div class="card quest-card">
+        <p class="caps" id="quest-kind">看词选义</p>
+        <p id="quest-prompt" class="quest-prompt"></p>
+        <button id="quest-listen" class="outline" type="button" hidden>▶ 再听一遍</button>
+        <div id="quest-options" class="options"></div>
+        <p id="quest-feedback" class="quest-feedback" hidden></p>
+      </div>
+      <div class="actions center">
+        <button id="btn-quest-next" class="primary" type="button" hidden>继续</button>
+        <button id="btn-quest-quit" class="outline" type="button">退出</button>
+      </div>
+    </div>
+
+    <div id="quest-result" class="card summary-card" hidden>
+      <p class="caps">结果</p>
+      <p class="quest-stars" id="quest-stars">☆☆☆</p>
+      <p class="summary-line"><b id="quest-correct">0</b> 对 · <b id="quest-wrong">0</b> 错</p>
+      <p class="hint" id="quest-result-note"></p>
+      <div class="actions center">
+        <button id="btn-quest-again" class="primary" type="button">再来一次</button>
+        <button id="btn-quest-back" class="outline" type="button">回到关卡列表</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 加词 -->
+  <section class="view" data-view="add" hidden>
+    <div class="block">
+      <p class="label">粘贴词表 · 新区块</p>
+      <textarea id="text" class="textarea" spellcheck="false"
+        placeholder="一行一个词条，例如：&#10;sound n.；系动词 声音；听起来&#10;refuse vt./vi. 拒绝"></textarea>
+      <p class="hint">「单词 词性 中文」最稳；没有词性写「词性待确认」，一行一条。</p>
+      <div class="actions">
+        <input id="file" type="file" accept=".txt,.md,text/plain" hidden />
+        <button id="btn-file" class="outline" type="button">选 .txt/.md</button>
+        <button id="btn-ingest" class="primary" type="button">生成新词表</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <p class="label">拍照 / 相册识词</p>
+      <p class="hint">选一张词书照片，本机离线识别（中英混排），结果放进上面的输入框，订正后再生成。</p>
+      <div class="actions">
+        <button id="btn-ocr" class="outline" type="button">选择图片识别</button>
+        <span id="ocr-status" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="block">
+      <p class="label">追加到当前词表</p>
+      <textarea id="add-text" class="textarea small" spellcheck="false"
+        placeholder="sound n.；系动词 声音"></textarea>
+      <div class="actions">
+        <button id="btn-add-submit" class="primary" type="button">添加</button>
+        <span id="add-target" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="block">
+      <p class="label">历史词表</p>
+      <ul id="batch-list" class="batches"></ul>
+      <p id="batch-empty" class="hint">还没有历史。</p>
+    </div>
+  </section>
+
+  <!-- 设置（从右上角齿轮进入） -->
+  <section class="view" data-view="settings" hidden>
+    <div class="settings-head">
+      <p class="label">设置</p>
+      <button id="btn-settings-done" class="outline" type="button">完成</button>
+    </div>
+    <div class="block">
+      <p class="label">朗读</p>
+      <div class="field">
+        <label for="accent">英文口音</label>
+        <select id="accent" class="select">
+          <option value="en-GB">英式（默认）</option>
+          <option value="en-US">美式</option>
+          <option value="en-AU">澳式</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="zh-lang">中文语音</label>
+        <select id="zh-lang" class="select">
+          <option value="zh-CN">普通话</option>
+          <option value="zh-TW">台湾国语</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="rate">语速 <span id="rate-val" class="mono">1.00</span></label>
+        <input id="rate" type="range" min="0.6" max="1.4" step="0.05" value="1" />
+      </div>
+      <div class="field">
+        <label for="pitch">音调 <span id="pitch-val" class="mono">1.00</span></label>
+        <input id="pitch" type="range" min="0.7" max="1.3" step="0.05" value="1" />
+      </div>
+      <div class="field">
+        <label for="letter-gap">单词→拼读间隔 <span id="letter-gap-val" class="mono">0.06s</span></label>
+        <input id="letter-gap" type="range" min="0" max="0.4" step="0.02" value="0.06" />
+      </div>
+      <div class="field">
+        <label for="gap">拼读→释义间隔 <span id="gap-val" class="mono">0.28s</span></label>
+        <input id="gap" type="range" min="0" max="1.2" step="0.04" value="0.28" />
+      </div>
+      <div class="field">
+        <label for="repeat">单词重复遍数</label>
+        <select id="repeat" class="select">
+          <option value="1">1 遍</option>
+          <option value="2">2 遍</option>
+          <option value="3">3 遍</option>
+        </select>
+      </div>
+      <label class="check"><input id="spell" type="checkbox" checked /> 逐字母拼读</label>
+      <label class="check"><input id="speak-zh" type="checkbox" checked /> 读中文释义</label>
+      <p id="voice-note" class="hint"></p>
+      <div class="actions">
+        <button id="btn-preview" class="outline" type="button">试听</button>
+      </div>
+    </div>
+
+    <div id="tts-help" class="block warn-block" hidden>
+      <p class="label">语音引擎</p>
+      <p id="tts-help-text" class="hint">这台手机没有可用的语音引擎，所以朗读和导出音频都用不了。</p>
+      <p class="hint">装一个 TTS 引擎（推荐「Google 文字转语音」），再到系统「文字转语音」里选它、下好英文和中文语音包，回来重开 App 就能出声。</p>
+      <div class="actions">
+        <button id="btn-tts-settings" class="primary" type="button">打开系统语音设置</button>
+        <button id="btn-tts-store" class="outline" type="button">去应用商店装引擎</button>
+      </div>
+    </div>
+
+    <div class="block">
+      <p class="label">语音引擎</p>
+      <div class="field">
+        <label for="engine">用哪个引擎朗读</label>
+        <select id="engine" class="select">
+          <option value="edge">内置在线音色（推荐，需联网）</option>
+          <option value="system">手机系统语音（需装 TTS 引擎）</option>
+        </select>
+      </div>
+      <p class="hint" id="engine-hint">内置音色就是 Edge 神经网络音色，不依赖手机里有没有 TTS 引擎；断网时会退回系统语音。</p>
+    </div>
+
+    <div class="block">
+      <p class="label">自检</p>
+      <p class="hint">点一下，检查系统语音、内置在线语音和网络，结果会显示在下面。</p>
+      <div class="actions">
+        <button id="btn-selftest" class="outline" type="button">运行自检</button>
+        <button id="btn-diag" class="outline" type="button">写诊断日志</button>
+      </div>
+      <pre id="selftest-output" class="selftest" hidden></pre>
+    </div>
+
+    <div class="block">
+      <p class="label">外观</p>
+      <p class="caps">主题色</p>
+      <div class="swatches" id="palette-row" role="group" aria-label="主题色">
+        <button class="swatch" type="button" data-palette="cinnabar" aria-label="朱砂" title="朱砂"></button>
+        <button class="swatch" type="button" data-palette="jade" aria-label="黛青" title="黛青"></button>
+        <button class="swatch" type="button" data-palette="indigo" aria-label="靛蓝" title="靛蓝"></button>
+        <button class="swatch" type="button" data-palette="amber" aria-label="琥珀" title="琥珀"></button>
+        <button class="swatch" type="button" data-palette="violet" aria-label="绛紫" title="绛紫"></button>
+        <button class="swatch" type="button" data-palette="graphite" aria-label="石墨" title="石墨"></button>
+      </div>
+      <div class="field">
+        <label for="accent-scope">主题色用在哪些文字</label>
+        <select id="accent-scope" class="select">
+          <option value="off">只在设置页预览</option>
+          <option value="text" selected>标题与标签</option>
+          <option value="all">全部文字</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="radius">圆角</label>
+        <select id="radius" class="select">
+          <option value="sm">小</option>
+          <option value="md">中（默认）</option>
+          <option value="lg">大</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="density">行密度</label>
+        <select id="density" class="select">
+          <option value="compact">紧凑</option>
+          <option value="normal">标准</option>
+          <option value="cozy">宽松</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="heading-font">标题字体</label>
+        <select id="heading-font" class="select">
+          <option value="serif">衬线（宋/Georgia）</option>
+          <option value="sans">无衬线</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="motion">动效</label>
+        <select id="motion" class="select">
+          <option value="full">开启</option>
+          <option value="reduced">关闭（省电/不晃眼）</option>
+        </select>
+      </div>
+      <p class="caps">显示内容</p>
+      <label class="check"><input id="show-initial" type="checkbox" checked /> 首字母</label>
+      <label class="check"><input id="show-category" type="checkbox" checked /> 分类</label>
+      <label class="check"><input id="show-seq" type="checkbox" checked /> 序号</label>
+      <label class="check"><input id="show-stats" type="checkbox" checked /> 顶部统计</label>
+    </div>
+
+    <div class="block">
+      <p class="label">显示</p>
+      <div class="field">
+        <label for="theme">主题</label>
+        <select id="theme" class="select">
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+          <option value="auto">跟随系统</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="font-scale">字号 <span id="font-scale-val" class="mono">标准</span></label>
+        <input id="font-scale" type="range" min="0.9" max="1.25" step="0.05" value="1" />
+      </div>
+    </div>
+  </section>
+
+  <!-- 导出 -->
+  <section class="view" data-view="export" hidden>
+    <div class="block">
+      <p class="label">导出</p>
+      <div class="actions">
+        <button id="btn-export-md" class="outline" type="button">Markdown</button>
+        <button id="btn-export-json" class="outline" type="button">JSON</button>
+        <button id="btn-export-csv" class="outline" type="button">CSV（Excel/Anki）</button>
+        <button id="btn-share" class="outline" type="button">分享文本</button>
+      </div>
+      <p id="export-note" class="hint">保存到手机「下载/DSH-Go/」。</p>
+    </div>
+
+    <div class="block">
+      <p class="label">朗读音频</p>
+      <p class="hint">把当前词表逐条合成 WAV 存到「下载/DSH-Go/」，可离线播放、发到别的设备。</p>
+      <div class="actions">
+        <input id="audio-export-file" type="file" hidden />
+        <button id="btn-export-audio" class="outline" type="button">导出全部朗读</button>
+        <button id="btn-export-audio-one" class="outline" type="button">只导出当前第一条</button>
+        <button id="btn-play-exported" class="outline" type="button" disabled>播放刚导出的音频</button>
+      </div>
+      <p id="audio-note" class="hint"></p>
+    </div>
+
+    <div class="block">
+      <p class="label">备份与恢复</p>
+      <div class="actions">
+        <button id="btn-backup" class="outline" type="button">备份全部数据</button>
+        <input id="restore-file" type="file" accept=".json,application/json" hidden />
+        <button id="btn-restore" class="outline" type="button">从备份恢复</button>
+      </div>
+      <p id="backup-note" class="hint">备份含词表、已掌握、复习进度与设置。</p>
+    </div>
+    <div class="block">
+      <p class="label">数据</p>
+      <p class="hint">数据只存在这台手机的 App 里，卸载即丢；换设备先用 JSON 备份。</p>
+      <div class="actions">
+        <button id="btn-clear" class="outline danger" type="button">清除本机数据</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" type="button" data-tab="list" aria-selected="true"><i>词</i>词表</button>
+  <button class="tab" type="button" data-tab="review"><i>忆</i>记忆</button>
+  <button class="tab" type="button" data-tab="quest"><i>闯</i>闯关</button>
+  <button class="tab" type="button" data-tab="add"><i>加</i>加词</button>
+  <button class="tab" type="button" data-tab="export"><i>存</i>保存</button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>

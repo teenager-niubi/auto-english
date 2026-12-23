@@ -1,0 +1,22 @@
+# 构建产物
+build/
+wordlesson.apk
+wordlesson.apk.idsig
+*.apk
+*.idsig
+
+# 测试截图 / 缓存
+shots/
+tools/__pycache__/
+__pycache__/
+*.pyc
+
+# 依赖（npm install 可重建）
+node_modules/
+
+# 本机调试签名：build.sh 在缺失时会自动重新生成
+debug.keystore
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
