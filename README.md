@@ -1,5 +1,9 @@
 # Auto English · Android App
 
+**面向专有考试与多语言的背词 + 闯关 App**：拍照或粘贴就能建词表，间隔重复记忆，Duolingo 式可自定义关卡、连击与错词本，自带离线 OCR 和神经网络朗读。
+
+> 当前版本只做「英语词 + 中文释义」；数据模型、存储和界面已按「多语言 / 多考试专项」的方向预留（见文末路线图）。
+
 App 名称：**Auto English**（内部仍叫单词分发）。独立 APK：不依赖 Harness，也不依赖 Python。界面是一个 WebView 页面，朗读默认走 **App 内置的在线神经网络音色**（不需要手机装 TTS 引擎），数据存在 App 自己的 localStorage。
 
 - 图标：深墨圆角方块 + 衬线 A + 朱砂点（自适应图标，含圆形版与 5 档密度 PNG）
@@ -72,6 +76,20 @@ cd /root/workspace/wordlesson-app
 
 1. Google 的 `aapt2`/`zipalign` 只有 x86_64 版，arm64 主机上要用 `qemu-x86_64-static -L /usr/x86_64-linux-gnu` 跑；
 2. 本机 JDK 21 会给匿名内部类写 `inner_name_index=0` 的 InnerClasses 项，build-tools 34 的 d8 8.2 在这条路径上 NPE，所以 dex 改用 build-tools 30 自带的 `dx`（`/root/android/bt30/android-11/lib/dx.jar`），源码里也避免用 lambda。
+
+## 路线图：从「英语背词」到「多语言 · 专有考试专项」
+
+目标：一套背词方法（词表 / 记忆 / 闯关 / 错词本）可以装进任何语言、任何考试的词库，而不是做一个只认识英语的工具。
+
+| 阶段 | 做什么 | 现状 |
+|---|---|---|
+| 1. 词表带身份 | 每个批次记录 `language`（en / ja / de…）与 `exam`（CET-4 / IELTS / JLPT N2 / 考研…），分类支持「按首字母 / 按单元 / 按题型」 | 规划中，数据模型已留位 |
+| 2. 读音按语言切换 | 每种语言一套音色目录（英语 en-GB/en-US/en-AU、日语 ja-JP、德语 de-DE…），拼读只对字母语言启用 | 当前英语 + 中文音色，Edge 音色库本身支持多语种 |
+| 3. OCR 语言包按需装 | tessdata 按语言打包/下载（jpn、kor、deu、fra…），不再把全部语言塞进 APK | 当前只带 `eng+chi_sim` |
+| 4. 考试专项模式 | 考试倒计时、按题型/频次排优先级、专项关卡模板（听力专项、完形高频词、汉字读音…） | 规划中 |
+| 5. 词库导入导出 | 兼容常见词书格式；按 `language+exam` 导出，供换设备/共享 | 当前支持 JSON 备份、Markdown/CSV 导出 |
+
+第一批多语言建议的顺序：**日语（JLPT 高频词 + 汉字读音题）** → **德语/法语（字母语言，改动最小）** → **韩语**。
 
 ## 已知限制
 
