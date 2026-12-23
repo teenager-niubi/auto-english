@@ -251,6 +251,14 @@
       <textarea id="text" class="textarea" spellcheck="false"
         placeholder="一行一个词条，例如：&#10;sound n.；系动词 声音；听起来&#10;refuse vt./vi. 拒绝"></textarea>
       <p class="hint">「单词 词性 中文」最稳；没有词性写「词性待确认」，一行一条。</p>
+      <div class="field">
+        <label for="lang">这份词表的语言</label>
+        <select id="lang" class="select">
+          <option value="auto" selected>自动判断（含假名就是日语）</option>
+          <option value="en">英语</option>
+          <option value="ja">日语</option>
+        </select>
+      </div>
       <div class="actions">
         <input id="file" type="file" accept=".txt,.md,text/plain" hidden />
         <button id="btn-file" class="outline" type="button">选 .txt/.md</button>
@@ -305,6 +313,16 @@
         <select id="zh-lang" class="select">
           <option value="zh-CN">普通话</option>
           <option value="zh-TW">台湾国语</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="ja-voice">日语发音者</label>
+        <select id="ja-voice" class="select">
+          <option value="ja-JP-NanamiNeural">七海 · 女声（默认）</option>
+          <option value="ja-JP-KeitaNeural">圭太 · 男声</option>
+          <option value="ja-JP-AoiNeural">葵 · 女声</option>
+          <option value="ja-JP-NaokiNeural">直树 · 男声</option>
+          <option value="ja-JP-MayuNeural">真夕 · 女声</option>
         </select>
       </div>
       <div class="field">

@@ -344,6 +344,27 @@ await page.waitForTimeout(120);
 check('显示释义后可以自评', await page.locator('#btn-good').isEnabled());
 await page.screenshot({ path: join(shots, 'review-revealed.png') });
 
+/* 日语入口：语言选择器 + 日语发音者 */
+await page.click('[data-tab="add"]');
+await page.waitForTimeout(120);
+const langSel = await page.evaluate(() => {
+  const node = document.getElementById('lang');
+  return node ? { options: Array.from(node.options).map((o) => o.value), value: node.value, height: Math.round(node.getBoundingClientRect().height) } : null;
+});
+check('加词页有语言选择器（自动/英语/日语）', !!langSel && langSel.options.join(',') === 'auto,en,ja', JSON.stringify(langSel));
+check('语言选择器高度够点', !!langSel && langSel.height >= 36, langSel ? String(langSel.height) : '');
+await page.click('#btn-settings-top');
+await page.waitForTimeout(120);
+const jaVoice = await page.evaluate(() => {
+  const node = document.getElementById('ja-voice');
+  return node ? { options: node.options.length, value: node.value } : null;
+});
+check('设置里有日语发音者选项', !!jaVoice && jaVoice.options >= 4 && jaVoice.value.indexOf('ja-JP-') === 0, JSON.stringify(jaVoice));
+await page.click('#btn-settings-done');
+await page.waitForTimeout(80);
+await page.click('[data-tab="quest"]');
+await page.waitForTimeout(80);
+
 /* 闯关：错词本 + 新建面板 */
 await page.click('[data-tab="quest"]');
 await page.waitForTimeout(150);

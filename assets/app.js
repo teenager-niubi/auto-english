@@ -12,6 +12,7 @@
   var DEFAULT_SETTINGS = {
     accent: 'en-GB',
     zhLang: 'zh-CN',
+    jaVoice: 'ja-JP-NanamiNeural',
     rate: 1,
     pitch: 1,
     letterGap: 0.06,
@@ -97,6 +98,38 @@
 
   /* ------------------------------ 解析 ------------------------------ */
 
+  // 多语言：批次/词条带 lang 字段，老数据默认英语
+  var KANA_RE = /[\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\uff66-\uff9f]/;
+  var JA_CHAR_RE = /[\u3040-\u30ff\u3400-\u9fff々〆ヵヶー]/;
+
+  function detectLanguage(text) {
+    return KANA_RE.test(String(text || '')) ? 'ja' : 'en';
+  }
+
+  function langOfBatch(batch) {
+    return batch && batch.language === 'ja' ? 'ja' : 'en';
+  }
+
+  function langOfEntry(entry) {
+    return entry && entry.lang === 'ja' ? 'ja' : 'en';
+  }
+
+  function languageName(lang) {
+    return lang === 'ja' ? '日语' : '英语';
+  }
+
+  function wordFieldName(lang) {
+    return lang === 'ja' ? '日文原文' : '英文原文';
+  }
+
+  function initialFieldName(lang) {
+    return lang === 'ja' ? '首字' : '首字母';
+  }
+
+  function edgeJapaneseVoice() {
+    return String(state.settings.jaVoice || 'ja-JP-NanamiNeural');
+  }
+
   var POS_TOKENS = ['vt./vi.', 'vt.', 'vi.', 'n.', 'v.', 'adj.', 'adv.', 'prep.', 'conj.', 'pron.', 'num.', 'art.', 'interj.', 'aux.', 'phr.', 'abbr.', '系动词', '词性待确认'];
 
   function normalizePos(raw) {
@@ -114,8 +147,15 @@
     return POS_TOKENS.filter(function (token) { return token.toLowerCase() === lower; })[0] || '';
   }
 
-  function initialOf(english) {
-    var words = String(english || '').trim().split(/\s+/).filter(Boolean);
+  function initialOf(english, lang) {
+    var text = String(english || '').trim();
+    if (lang === 'ja') {
+      for (var at = 0; at < text.length; at += 1) {
+        if (JA_CHAR_RE.test(text.charAt(at))) return text.charAt(at);
+      }
+      return '';
+    }
+    var words = text.split(/\s+/).filter(Boolean);
     for (var index = 0; index < words.length; index += 1) {
       var word = words[index].replace(/[^A-Za-z]/g, '');
       if (word === '') continue;
@@ -129,12 +169,42 @@
     return String(line).replace(/\[[^\]]*\]/g, ' ').replace(/\/[^/]{1,40}\//g, ' ').replace(/（[^）]*）/g, ' ');
   }
 
-  function parseLine(line) {
+  function splitJapanese(text, posPattern) {
+    var pos = '';
+    var head = '';
+    var meaning = '';
+    var marked = posPattern.exec(text);
+    if (marked) {
+      pos = normalizePos(marked[2]) || '';
+      head = text.slice(0, marked.index).replace(/[.,;:，；：、/|—–\-]+$/g, '').trim();
+      meaning = text.slice(marked.index + marked[0].length).replace(/^[\s,;:，；：、/|]+/, '').trim();
+    } else {
+      var parts = text.split(/\t|\u3000|\s{2,}|\|/).map(function (item) { return item.trim(); }).filter(Boolean);
+      if (parts.length >= 2) {
+        head = parts[0];
+        meaning = parts.slice(1).join(' ');
+      } else if (text.indexOf(' ') > 0) {
+        var at = text.lastIndexOf(' ');
+        head = text.slice(0, at).trim();
+        meaning = text.slice(at + 1).trim();
+      } else {
+        // 纯日语词后面紧跟中文释义：按「假名→汉字」的边界切
+        var boundary = /^([\u3040-\u30ffー]+)([\u4e00-\u9fff].*)$/.exec(text);
+        if (boundary) { head = boundary[1]; meaning = boundary[2]; } else { head = text; meaning = ''; }
+      }
+    }
+    if (head === '' && meaning === '') return null;
+    if (head === '') return { english: PENDING_ZH, chinese: meaning, pos: pos || PENDING_POS };
+    return { english: head, chinese: meaning === '' ? PENDING_ZH : meaning, pos: pos || PENDING_POS };
+  }
+
+  function parseLine(line, language) {
     var text = stripIpa(line).replace(/\s+/g, ' ').trim();
     if (text === '') return null;
 
     var pos = '';
     var posPattern = /(^|[\s,;；:：、])(vt\.\/vi\.|vt\.|vi\.|n\.|v\.|adj\.|adv\.|prep\.|conj\.|pron\.|num\.|art\.|interj\.|aux\.|phr\.|abbr\.|系动词|词性待确认)(?=$|[\s,;；:：、。]|[\u4e00-\u9fff])/;
+    if (language === 'ja') return splitJapanese(text, posPattern);
     var match = posPattern.exec(text);
     if (match) {
       pos = normalizePos(match[2]) || '';
@@ -173,10 +243,10 @@
     return unique.join('；');
   }
 
-  function parseText(raw) {
+  function parseText(raw, language) {
     var entries = [];
     String(raw || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').split('\n').forEach(function (line) {
-      var parsed = parseLine(line);
+      var parsed = parseLine(line, language);
       if (!parsed) return;
       if (/^(词汇|单词表|词表|目录|unit\s*\d+|day\s*\d+)/i.test(parsed.english)) return;
       if (parsed.english === PENDING_ZH) return;
@@ -185,18 +255,20 @@
     return entries;
   }
 
-  function decorate(entries, offset) {
+  function decorate(entries, offset, language) {
     var base = Number(offset) || 0;
+    var lang = language === 'ja' ? 'ja' : 'en';
     return entries.map(function (entry, index) {
-      var initial = initialOf(entry.english === PENDING_ZH ? '' : entry.english);
+      var initial = initialOf(entry.english === PENDING_ZH ? '' : entry.english, lang);
       return {
         id: 'e' + Date.now().toString(36) + (base + index).toString(36) + Math.floor(Math.random() * 1000).toString(36),
         seq: base + index + 1,
-        category: initial ? '首字母 ' + initial : '未分组',
+        category: initial ? (lang === 'ja' ? '首字 ' : '首字母 ') + initial : '未分组',
         initial: initial || '·',
         pos: entry.pos || PENDING_POS,
         english: entry.english,
         chinese: entry.chinese || PENDING_ZH,
+        lang: lang,
         mastered: false,
       };
     });
@@ -572,13 +644,16 @@
 
   function buildSegments(entry) {
     var settings = state.settings;
+    var lang = langOfEntry(entry);
+    var voiceLang = lang === 'ja' ? 'ja-JP' : settings.accent;
     var segments = [];
     var repeats = Math.max(1, Math.min(3, Number(settings.repeat) || 1));
     for (var round = 0; round < repeats; round += 1) {
-      segments.push({ text: entry.english, lang: settings.accent, kind: 'word', gapBefore: round === 0 ? 0 : 0.25 });
+      segments.push({ text: entry.english, lang: voiceLang, kind: 'word', gapBefore: round === 0 ? 0 : 0.25 });
     }
-    var letters = settings.spell ? lettersOf(entry.english) : '';
-    if (letters) segments.push({ text: letters, lang: settings.accent, kind: 'spell', gapBefore: Number(settings.letterGap) || 0 });
+    // 拼读只对字母语言的英文有意义；日语不拼字母
+    var letters = lang === 'en' && settings.spell ? lettersOf(entry.english) : '';
+    if (letters) segments.push({ text: letters, lang: voiceLang, kind: 'spell', gapBefore: Number(settings.letterGap) || 0 });
     if (settings.speakZh && entry.chinese && entry.chinese !== PENDING_ZH) {
       segments.push({ text: entry.chinese, lang: settings.zhLang, kind: 'zh', gapBefore: Number(settings.gap) || 0 });
     }
@@ -641,7 +716,9 @@
       if (token !== play.token) return;
       try {
         if (state.settings.engine === 'edge' && typeof Native.speakVoice === 'function') {
-          var voice = segment.kind === 'zh' ? edgeChineseVoice() : edgeEnglishVoice();
+          var voice = segment.kind === 'zh'
+            ? edgeChineseVoice()
+            : (segment.lang === 'ja-JP' ? edgeJapaneseVoice() : edgeEnglishVoice());
           Native.speakVoice(segment.text, voice, Math.min(1.5, rate), id);
         } else {
           Native.speak(segment.text, segment.lang, rate, Number(state.settings.pitch) || 1, id);
@@ -713,7 +790,9 @@
   /* ------------------------------ 导出 ------------------------------ */
 
   function markdownOf(batch) {
-    var lines = ['# ' + batch.title, '', '| 分类 | 首字母 | 词性 | 英文原文 | 中文翻译 |', '| --- | --- | --- | --- | --- |'];
+    var lang = langOfBatch(batch);
+    var lines = ['# ' + batch.title, '', '| 分类 | ' + initialFieldName(lang) + ' | 词性 | ' + wordFieldName(lang) + ' | 中文翻译 |',
+      '| --- | --- | --- | --- | --- |'];
     batch.entries.forEach(function (entry) {
       lines.push('| ' + entry.category + ' | ' + entry.initial + ' | ' + entry.pos + ' | ' + entry.english + ' | ' + entry.chinese + ' |');
     });
@@ -723,7 +802,8 @@
 
   function csvOf(batch) {
     var quote = function (value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; };
-    var lines = [['分类', '首字母', '词性', '英文原文', '中文翻译', '已掌握'].map(quote).join(',')];
+    var lang = langOfBatch(batch);
+    var lines = [['分类', initialFieldName(lang), '词性', wordFieldName(lang), '中文翻译', '已掌握'].map(quote).join(',')];
     batch.entries.forEach(function (entry) {
       lines.push([entry.category, entry.initial, entry.pos, entry.english, entry.chinese, entry.mastered ? '是' : '否'].map(quote).join(','));
     });
@@ -974,13 +1054,17 @@
     });
 
     $('btn-ingest').addEventListener('click', function () {
-      var entries = parseText($('text').value);
+      var raw = $('text').value;
+      var chosen = $('lang') ? $('lang').value : 'auto';
+      var language = chosen === 'auto' ? detectLanguage(raw) : (chosen === 'ja' ? 'ja' : 'en');
+      var entries = parseText(raw, language);
       if (entries.length === 0) { toast('没解析出词条：一行一个，或「单词 词性 中文」'); return; }
       var batch = {
         id: 'b' + Date.now().toString(36),
-        title: '粘贴词表 · ' + new Date().toLocaleDateString('zh-CN'),
+        title: (language === 'ja' ? '日语词表 · ' : '粘贴词表 · ') + new Date().toLocaleDateString('zh-CN'),
+        language: language,
         createdAt: new Date().toISOString(),
-        entries: decorate(entries, 0),
+        entries: decorate(entries, 0, language),
       };
       state.batches.unshift(batch);
       state.currentId = batch.id;
@@ -989,7 +1073,7 @@
       save();
       render();
       setTab('list');
-      toast('已生成 ' + entries.length + ' 条');
+      toast('已生成 ' + entries.length + ' 条' + (language === 'ja' ? '（日语）' : ''));
     });
 
     $('btn-file').addEventListener('click', function () { $('file').click(); });
@@ -1004,17 +1088,32 @@
     });
 
     $('btn-add-submit').addEventListener('click', function () {
-      var entries = parseText($('add-text').value);
-      if (entries.length === 0) { toast('先写几个词再添加'); return; }
+      var raw = $('add-text').value;
+      var chosen = $('lang') ? $('lang').value : 'auto';
       var batch = currentBatch();
+      var batchLang = batch ? langOfBatch(batch) : null;
+      var language = chosen === 'auto' ? (batchLang || detectLanguage(raw)) : (chosen === 'ja' ? 'ja' : 'en');
+      var switched = false;
+      if (batch && chosen !== 'auto' && language !== batchLang) {
+        batch = null;          // 语言不同，另起一个新词表，别把日语词塞进英语表
+        switched = true;
+      }
       if (!batch) {
-        batch = { id: 'b' + Date.now().toString(36), title: '自定义词表', createdAt: new Date().toISOString(), entries: [] };
+        batch = {
+          id: 'b' + Date.now().toString(36),
+          title: (language === 'ja' ? '日语词表 · ' : '自定义词表 · ') + new Date().toLocaleDateString('zh-CN'),
+          language: language,
+          createdAt: new Date().toISOString(),
+          entries: [],
+        };
         state.batches.unshift(batch);
         state.currentId = batch.id;
       }
+      var entries = parseText(raw, language);
+      if (entries.length === 0) { toast('先写几个词再添加'); return; }
       var seen = batch.entries.map(function (entry) { return entry.english + '|' + entry.chinese; });
       var added = 0;
-      decorate(entries, batch.entries.length).forEach(function (entry) {
+      decorate(entries, batch.entries.length, language).forEach(function (entry) {
         var key = entry.english + '|' + entry.chinese;
         if (seen.indexOf(key) >= 0) return;
         seen.push(key);
@@ -1025,7 +1124,7 @@
       $('add-text').value = '';
       save();
       render();
-      toast(added > 0 ? '已添加 ' + added + ' 条' : '这些词已经有了');
+      toast(switched ? '语言不同，已新建' + languageName(language) + '词表，添加 ' + added + ' 条' : (added > 0 ? '已添加 ' + added + ' 条' : '这些词已经有了'));
     });
 
     $('batch-list').addEventListener('click', function (event) {
@@ -1065,7 +1164,7 @@
       });
     });
 
-    ['accent', 'zhLang', 'rate', 'pitch', 'letter-gap', 'gap', 'repeat', 'spell', 'speak-zh', 'theme', 'font-scale', 'accent-scope',
+    ['accent', 'zhLang', 'ja-voice', 'rate', 'pitch', 'letter-gap', 'gap', 'repeat', 'spell', 'speak-zh', 'theme', 'font-scale', 'accent-scope',
       'radius', 'density', 'heading-font', 'motion', 'show-initial', 'show-category', 'show-seq', 'show-stats'].forEach(function (id) {
       var node = $(id);
       if (!node) return;
@@ -1643,14 +1742,15 @@
         }
         var id = 'r' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36);
         renderWaiters[id] = resolve;
-        var letters = state.settings.spell ? lettersOf(entry.english) : '';
+        var ja = langOfEntry(entry) === 'ja';
+        var letters = !ja && state.settings.spell ? lettersOf(entry.english) : '';
         var chinese = entry.chinese === PENDING_ZH ? '' : entry.chinese;
         try {
           Native.renderEntry(
             entry.english,
             letters,
             state.settings.speakZh === false ? '' : chinese,
-            state.settings.accent,
+            ja ? edgeJapaneseVoice() : state.settings.accent,
             state.settings.zhLang,
             Number(state.settings.rate) || 1,
             Number(state.settings.pitch) || 1,
@@ -1733,8 +1833,9 @@
       if (field === 'zh') entry.chinese = value === '' ? PENDING_ZH : value;
       if (field === 'en') {
         entry.english = value === '' ? PENDING_ZH : value;
-        entry.initial = initialOf(value) || '·';
-        entry.category = entry.initial === '·' ? '未分组' : '首字母 ' + entry.initial;
+        var editLang = langOfBatch(batch);
+        entry.initial = initialOf(value, editLang) || '·';
+        entry.category = entry.initial === '·' ? '未分组' : (editLang === 'ja' ? '首字 ' : '首字母 ') + entry.initial;
       }
       save();
     }
@@ -1745,6 +1846,7 @@
     var settings = state.settings;
     $('accent').value = settings.accent;
     $('zh-lang').value = settings.zhLang;
+    if ($('ja-voice')) $('ja-voice').value = settings.jaVoice || 'ja-JP-NanamiNeural';
     $('rate').value = String(settings.rate);
     $('pitch').value = String(settings.pitch);
     $('letter-gap').value = String(settings.letterGap);
@@ -1776,6 +1878,7 @@
     state.settings = Object.assign({}, state.settings, {
       accent: $('accent').value,
       zhLang: $('zh-lang').value,
+      jaVoice: $('ja-voice') ? $('ja-voice').value : (state.settings.jaVoice || 'ja-JP-NanamiNeural'),
       rate: Math.min(1.4, Math.max(0.6, Number($('rate').value) || 1)),
       pitch: Math.min(1.3, Math.max(0.7, Number($('pitch').value) || 1)),
       letterGap: Math.min(0.4, Math.max(0, Number($('letter-gap').value) || 0)),
@@ -1922,10 +2025,11 @@
 
   function questSpeak(entry) {
     try {
+      var ja = langOfEntry(entry) === 'ja';
       if (state.settings.engine === 'edge' && typeof Native.speakVoice === 'function') {
-        Native.speakVoice(entry.english, edgeEnglishVoice(), Math.min(1.5, Number(state.settings.rate) || 1), 'q' + Date.now().toString(36));
+        Native.speakVoice(entry.english, ja ? edgeJapaneseVoice() : edgeEnglishVoice(), Math.min(1.5, Number(state.settings.rate) || 1), 'q' + Date.now().toString(36));
       } else if (ttsReady) {
-        Native.speak(entry.english, state.settings.accent, Number(state.settings.rate) || 1, Number(state.settings.pitch) || 1, 'q' + Date.now().toString(36));
+        Native.speak(entry.english, ja ? 'ja-JP' : state.settings.accent, Number(state.settings.rate) || 1, Number(state.settings.pitch) || 1, 'q' + Date.now().toString(36));
       }
     } catch (error) { /* 没声音也不影响答题 */ }
   }

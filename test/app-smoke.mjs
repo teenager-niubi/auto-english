@@ -26,6 +26,7 @@ let openedTtsSettings = 0;
 let openedStore = 0;
 const engineCalls = [];
 const selfTestCalls = [];
+const renderCalls = [];
 const dom = new JSDOM(html, {
   runScripts: 'outside-only',
   url: 'http://localhost/app.html',
@@ -51,6 +52,7 @@ window.Native = {
   pickImage: (id) => { setTimeout(() => window.__ocrResult(id, 'zebra n. 斑马\nquiet adj. 安静的', ''), 0); },
   playFile: (uri, id) => { playedFiles.push(uri); },
   renderEntry: (english, letters, chinese, accent, zhLang, rate, pitch, filename, id) => {
+    renderCalls.push({ english, letters, chinese, accent, zhLang });
     let note = '';
     if (window.__renderNoteCount > 0) {
       window.__renderNoteCount -= 1;
@@ -991,6 +993,98 @@ await check('主题色作用范围：默认铺到标题标签，可切全部文�
   await tick(20);
   if (root.getAttribute('data-accent-scope') !== 'text') throw new Error('切回标题没生效');
   click($('btn-settings-done'));
+});
+
+await check('日语：含假名的词表自动识别，按首字分组，词性标记切开汉字词', async () => {
+  click(doc.querySelector('[data-tab="add"]'));
+  $('lang').value = 'auto';
+  type($('text'), 'りんご n. 苹果\nたべる vt. 吃\nがっこう n. 学校\n学校 n. 学校');
+  click($('btn-ingest'));
+  await tick(10);
+  const stored = JSON.parse(window.localStorage.getItem('wordlesson.app.v2'));
+  const batch = stored.batches[0];
+  if (batch.language !== 'ja') throw new Error('没识别成日语：' + batch.language);
+  if (!batch.title.startsWith('日语词表')) throw new Error('标题没写日语：' + batch.title);
+  const apple = batch.entries.filter((item) => item.english === 'りんご')[0];
+  if (!apple || apple.chinese !== '苹果' || apple.pos !== 'n.') throw new Error('りんご 没解析对：' + JSON.stringify(apple));
+  if (apple.lang !== 'ja' || apple.initial !== 'り' || apple.category !== '首字 り') throw new Error('分组不对：' + JSON.stringify(apple));
+  const school = batch.entries.filter((item) => item.english === '学校')[0];
+  if (!school || school.chinese !== '学校') throw new Error('汉字词 学校 没切开：' + JSON.stringify(school));
+  if (rows().length !== 4) throw new Error('词条行数不对：' + rows().length);
+  if (!texts().includes('首字 り')) throw new Error('页面没按首字分组');
+});
+
+await check('日语：朗读用日语语音、不拼字母，释义仍用中文语音', async () => {
+  const row = Array.prototype.slice.call(rows()).filter((node) => node.textContent.includes('りんご'))[0];
+  if (!row) throw new Error('找不到 りんご 那一行');
+  spoken.length = 0;
+  click(row.querySelector('[data-play]'));
+  await tick(50);
+  const first = spoken.filter((item) => !item.stop)[0];
+  if (!first || first.text !== 'りんご') throw new Error('第一段不是日语单词：' + JSON.stringify(first));
+  if (first.voice !== 'ja-JP-NanamiNeural') throw new Error('没用日语语音：' + first.voice);
+  window.__ttsEvent('onDone', first.id);
+  await tick(450);
+  const list = spoken.filter((item) => !item.stop);
+  if (list.some((item) => /^[a-z]/.test(item.text))) throw new Error('日语不该拼字母：' + JSON.stringify(list.map((i) => i.text)));
+  const meaning = list[1];
+  if (!meaning || meaning.text !== '苹果' || meaning.voice !== 'zh-CN-XiaoxiaoNeural') throw new Error('释义段不对：' + JSON.stringify(meaning));
+  click($('btn-stop'));
+
+  // 换发音者
+  click($('btn-settings-top'));
+  await tick(10);
+  $('ja-voice').value = 'ja-JP-KeitaNeural';
+  $('ja-voice').dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(20);
+  click($('btn-settings-done'));
+  await tick(10);
+  const rowAgain = Array.prototype.slice.call(rows()).filter((node) => node.textContent.includes('りんご'))[0];
+  spoken.length = 0;
+  click(rowAgain.querySelector('[data-play]'));
+  await tick(50);
+  const voiced = spoken.filter((item) => !item.stop)[0];
+  if (!voiced || voiced.voice !== 'ja-JP-KeitaNeural') throw new Error('日语发音者没切换：' + JSON.stringify(voiced));
+  click($('btn-stop'));
+  const stored = JSON.parse(window.localStorage.getItem('wordlesson.app.v2'));
+  if (stored.settings.jaVoice !== 'ja-JP-KeitaNeural') throw new Error('日语发音者没落盘');
+});
+
+await check('日语：导出的六字段表头写日文原文/首字，朗读导出不拼字母', async () => {
+  click(doc.querySelector('[data-tab="export"]'));
+  await tick(10);
+  saved.length = 0;
+  click($('btn-export-md'));
+  await tick(10);
+  if (!saved.length || !saved[0].content.includes('日文原文')) throw new Error('Markdown 表头没写日文原文：' + (saved[0] && saved[0].content.slice(0, 80)));
+  if (!saved[0].content.includes('首字')) throw new Error('Markdown 表头没写首字');
+
+  renderCalls.length = 0;
+  click($('btn-export-audio'));
+  await tick(250);
+  if (renderCalls.length !== 4) throw new Error('导出没逐条调用 renderEntry：' + renderCalls.length);
+  const call = renderCalls.filter((item) => item.english === 'りんご')[0];
+  if (!call) throw new Error('没导出 りんご');
+  if (call.letters !== '') throw new Error('日语拼读该为空：' + JSON.stringify(call));
+  if (call.accent !== 'ja-JP-KeitaNeural') throw new Error('导出没用日语音色：' + call.accent);
+  if (call.chinese !== '苹果') throw new Error('导出没带中文释义');
+  click(doc.querySelector('[data-tab="list"]'));
+  await tick(10);
+});
+
+await check('日语：闯关听音题自动用日语语音朗读', async () => {
+  await setQuestForm({ name: '日语听音', types: ['listen'], countCustom: 3, hearts: 3 });
+  if ($('quest-play').hidden) throw new Error('没进入日语闯关');
+  if ($('quest-kind').textContent !== '听音辨词') throw new Error('题型不对：' + $('quest-kind').textContent);
+  spoken.length = 0;
+  click($('quest-listen'));
+  await tick(30);
+  const item = spoken.filter((x) => !x.stop)[0];
+  if (!item || item.voice !== 'ja-JP-KeitaNeural') throw new Error('听音题没用日语音色：' + JSON.stringify(item));
+  click($('btn-quest-quit'));
+  await tick(10);
+  click(doc.querySelector('[data-tab="list"]'));
+  await tick(10);
 });
 
 await check('清除数据后回到空状态', () => {

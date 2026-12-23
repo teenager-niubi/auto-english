@@ -606,7 +606,9 @@ public class MainActivity extends Activity {
     }
 
     private String englishVoiceFor(String accent) {
-        String value = accent == null ? "en-GB" : accent;
+        String value = accent == null ? "en-GB" : accent.trim();
+        // 网页层可以直接传完整音色 id（例如日语 ja-JP-NanamiNeural），原样交给合成器
+        if (value.matches("^[a-z]{2}-[A-Z]{2}-[A-Za-z0-9]+Neural$")) return value;
         if (value.toLowerCase().startsWith("en-us")) return "en-US-AriaNeural";
         if (value.toLowerCase().startsWith("en-au")) return "en-AU-NatashaNeural";
         if (value.toLowerCase().startsWith("en-in")) return "en-IN-NeerjaNeural";
@@ -760,7 +762,7 @@ public class MainActivity extends Activity {
                         String uri = saveBytes(merged, (filename == null ? "word-lesson" : filename) + ".mp3", "audio/mpeg");
                         String note = "";
                         if ("http".equals(lastVoiceSource) || missing > 0) {
-                            note = "主音源不通，这条用了备用音色：只读了英文单词"
+                            note = "主音源不通，这条用了备用音色：只读了原文单词"
                                 + (missing > 0 ? "（拼读/释义缺 " + missing + " 段）" : "");
                             log("renderEntry NOTE " + note);
                         }
