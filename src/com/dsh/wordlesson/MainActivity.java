@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private String pickImageId = null;
+    private Uri pendingPhotoUri = null;
     private volatile String pendingShared = null;
     /** 'edge' = 内置在线神经网络音色（不依赖系统 TTS）；'system' = 手机系统语音 */
     private volatile String engine = "edge";
@@ -263,32 +264,47 @@ public class MainActivity extends Activity {
         if (requestCode != REQ_PICK_IMAGE) return;
         final String id = pickImageId;
         pickImageId = null;
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+        final Uri photo = pendingPhotoUri;
+        pendingPhotoUri = null;
+        Uri picked = data == null ? null : data.getData();
+        if (resultCode != RESULT_OK || (picked == null && photo == null)) {
+            cleanupPhoto(photo);
             if (id != null) ocrDone(id, "", "没有选择图片");
             return;
         }
-        final Uri uri = data.getData();
+        final Uri uri = picked != null ? picked : photo;
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     Bitmap bitmap = loadBitmap(uri);
                     if (bitmap == null) {
+                        cleanupPhoto(photo);
                         ocrDone(id, "", "图片读不出来");
                         return;
                     }
                     String text = recognize(bitmap);
                     bitmap.recycle();
+                    cleanupPhoto(photo);
                     if (text == null || text.trim().isEmpty()) {
                         ocrDone(id, "", "没识别出文字（换个角度或更清晰的图）");
                     } else {
                         ocrDone(id, text.trim(), "");
                     }
                 } catch (Throwable error) {
+                    cleanupPhoto(photo);
                     ocrDone(id, "", "识别失败：" + describe(error));
                 }
             }
         }, "wl-ocr").start();
+    }
+
+    /** 直接拍照产生的临时图，识别完就删掉，不在相册里留垃圾。 */
+    private void cleanupPhoto(Uri photo) {
+        if (photo == null) return;
+        try {
+            getContentResolver().delete(photo, null, null);
+        } catch (Throwable ignored) { }
     }
 
     /* ------------------------------ OCR ------------------------------ */
@@ -299,7 +315,7 @@ public class MainActivity extends Activity {
             if (tessReady) return;
             File dataDir = new File(getFilesDir(), "tessdata");
             if (!dataDir.exists() && !dataDir.mkdirs()) throw new Exception("无法创建 tessdata 目录");
-            for (String language : new String[]{"eng", "chi_sim"}) {
+            for (String language : new String[]{"eng", "chi_sim", "jpn"}) {
                 File target = new File(dataDir, language + ".traineddata");
                 if (target.exists() && target.length() > 1000) continue;
                 InputStream input = getAssets().open("tessdata/" + language + ".traineddata");
@@ -311,7 +327,7 @@ public class MainActivity extends Activity {
                 input.close();
             }
             TessBaseAPI api = new TessBaseAPI();
-            boolean ok = api.init(getFilesDir().getAbsolutePath(), "eng+chi_sim");
+            boolean ok = api.init(getFilesDir().getAbsolutePath(), "eng+chi_sim+jpn");
             if (!ok) {
                 api.end();
                 throw new Exception("tesseract 初始化失败");
@@ -790,7 +806,36 @@ public class MainActivity extends Activity {
             }, "wl-edge-render").start();
         }
 
-        /** 拍照/相册 → OCR。回调 window.__ocrResult(id, text, error)。 */
+        /** 直接打开相机拍一张，拍完自动识别。回调 window.__ocrResult(id, text, error)。 */
+        @JavascriptInterface
+        public void takePhoto(String id) {
+            pickImageId = id;
+            try {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, "ocr-" + System.currentTimeMillis() + ".jpg");
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DSH-Go");
+                }
+                Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) {
+                    pickImageId = null;
+                    ocrDone(id, "", "创建照片文件失败，请用「从相册选图」");
+                    return;
+                }
+                pendingPhotoUri = uri;
+                Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                intent.putExtra(MediaStore.EXTRA_OUTPUT, uri);
+                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivityForResult(intent, REQ_PICK_IMAGE);
+            } catch (Throwable error) {
+                pendingPhotoUri = null;
+                pickImageId = null;
+                ocrDone(id, "", "这台手机不能直接拍照（" + describe(error) + "），请用「从相册选图」");
+            }
+        }
+
+        /** 相册选图 → OCR。回调 window.__ocrResult(id, text, error)。 */
         @JavascriptInterface
         public void pickImage(String id) {
             pickImageId = id;

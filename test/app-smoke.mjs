@@ -50,6 +50,7 @@ window.Native = {
     setTimeout(() => window.__selfTest(JSON.stringify(report), id), 0);
   },
   pickImage: (id) => { setTimeout(() => window.__ocrResult(id, 'zebra n. 斑马\nquiet adj. 安静的', ''), 0); },
+  takePhoto: (id) => { setTimeout(() => window.__ocrResult(id, 'りんご n. 苹果\nたべる vt. 吃', ''), 0); },
   playFile: (uri, id) => { playedFiles.push(uri); },
   renderEntry: (english, letters, chinese, accent, zhLang, rate, pitch, filename, id) => {
     renderCalls.push({ english, letters, chinese, accent, zhLang });
@@ -480,6 +481,15 @@ await check('拍照识词：识别的文字填进输入框并提示行数', asyn
   click($('btn-ocr'));
   await tick(80);
   if (!$('text').value.includes('zebra')) throw new Error('识别结果没进输入框：' + $('text').value);
+  if (!$('ocr-status').textContent.includes('已识别 2 行')) throw new Error('状态提示不对：' + $('ocr-status').textContent);
+});
+
+await check('直接拍照识词：走 takePhoto，日文也能认出来', async () => {
+  click(doc.querySelector('[data-tab="add"]'));
+  $('text').value = '';
+  click($('btn-camera'));
+  await tick(80);
+  if (!$('text').value.includes('りんご')) throw new Error('拍照识别结果没进输入框：' + $('text').value);
   if (!$('ocr-status').textContent.includes('已识别 2 行')) throw new Error('状态提示不对：' + $('ocr-status').textContent);
 });
 

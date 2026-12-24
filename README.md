@@ -31,7 +31,7 @@
 ## 为什么值得使用？
 
 - **完全免费**：无广告、无内购、不用注册账号。
-- **任何词表都能用**：粘贴、`.txt/.md`、拍照 OCR、系统分享文字；**英语、日语**已支持，其他语言按路线图扩展。
+- **任何词表都能用**：粘贴、`.txt/.md`、**直接拍照**或从相册选图 OCR、系统分享文字；**英语、日语**已支持，其他语言按路线图扩展。
 - **自带朗读，不靠手机 TTS**：内置 Edge 神经网络音色（英式 / 美式 / 澳式；日语 5 个音色），出厂没装语音引擎的小米 / Android 16 也能读；主音源不通会自动退备用词典发音（英文）。
 - **真的能测**：自建关卡，题型多选（看词选义 / 看义选词 / 听音辨词）、题量 3–200、机会 1/3/5/无限、每题限时 5/10/20 秒、打乱或按词表顺序、2–5 个选项、错题重练；连击 ×N、连对 3 题回 1 颗心。
 - **错词不会漏**：闯关答错或复习标「不认识」自动进错词本，显示错几次，可逐条移出。
@@ -56,12 +56,12 @@
 
 ### 方式一：装现成 APK（推荐）
 
-1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.15.1**）。
+1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.16.0**）。
 2. 在手机上点开 APK，允许「安装未知来源应用」，确认安装。**覆盖安装不会丢词表和设置**。
 3. 打开 App，顶部会出现一条语音状态条（进页面自动自检一次）：写着「**语音可用 ✓**」就说明整条链路通了；点开可以看自检细节。
 4. 第一次用：底部「加词」→ 粘贴或拍照识别词表 → 「生成新词表」→ 回「词表」点 ▶ 试听。
 
-**要求**：Android 7.0 及以上（minSdk 24）；朗读需要联网（内置在线音色）；拍照识词在本机离线完成（tesseract，中英文）。
+**要求**：Android 7.0 及以上（minSdk 24）；朗读需要联网（内置在线音色）；拍照 / 相册识词在本机离线完成（tesseract，中 / 英 / 日）。
 **注意**：APK 使用调试签名（自用），不能上架商店；首次装若被系统拦一次，选择「设置 → 允许该来源」。
 
 > 如果 Releases 里还没有 APK：可以先按下面的方式自行构建，或告诉我（仓库作者）把包挂上去。
@@ -96,12 +96,14 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 **已支持**
 - 英语词表 + 日语词表；英语拼读；日语不拼字母，日语发音者 5 选 1。
-- 拍照 / 相册识词（离线 tesseract，中英文）；粘贴 / 文件 / 系统分享文字。
+- 直接拍照 / 相册选图识词（中英日）。
+- 拍照 / 相册识词（离线 tesseract，**中 / 英 / 日**）；粘贴 / 文件 / 系统分享文字。
 - 间隔重复记忆、错词本、可自定义闯关、连击回心、主题色全局化、导入导出。
 - 汉语界面；内置在线朗读 + 备用词典音源。
 
 **还没有 / 限制**
-- 拍照 OCR 目前只带 `eng+chi_sim` 模型，**日语拍照暂不支持**（请粘贴或选 txt）。
+- 拍照识别（OCR）是把图里的文字转成文本填进输入框，**需要你扫一眼订正再点「生成新词表」**——它不是自动排版成词表，竖排日文、手写、反光图的识别率会下降。
+- 没有相机应用的手机会提示「不能直接拍照」，这时用「从相册选图」。
 - 日语汉字词建议带词性写（`学校 n. 学校`），纯汉字且无空格的行会落成「待补全」，需要行内改一下。
 - 备用音源只读英文单词/短语（中文释义、拼读没有备用方案）。
 - 主音源用的是公开的 Edge 语音接口，不是官方 SDK，接口变了就得跟着改。
@@ -116,7 +118,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 |---|---|---|
 | 1. 词表带身份 | 批次记录 `language`（en / ja / de…）与 `exam`（CET-4 / IELTS / JLPT…） | `language` 已上线；`exam` 待做 |
 | 2. 读音按语言切换 | 每种语言一套音色目录；拼读只对字母语言启用 | 英语、日语已上线 |
-| 3. OCR 语言包按需装 | jpn / kor / deu / fra 等按需下载 | 目前只有 eng+chi_sim |
+| 3. OCR 语言包按需装 | jpn / kor / deu / fra 等按需下载 | 已内置 eng+chi_sim+jpn；其他语言按需下载待做 |
 | 4. 考试专项模式 | 考试倒计时、按题型/频次排优先级、专项关卡模板（听力专项、汉字读音题…） | 规划中 |
 | 5. 词库导入导出 | 按 `language+exam` 交换词表 | JSON 备份、Markdown/CSV 已支持 |
 
@@ -124,6 +126,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 ## 更新记录（最近）
 
+- **0.16.0**：识图增强——加词页多了「**直接拍照**」入口（拍完自动识别，临时照片识别完即删），相册入口改名「从相册选图」；离线 OCR 模型加入 **日语**（`jpn.traineddata`，中/英/日一起用）。
 - **0.15.1**：点播放的每一步（点击、分段、音色、播放器事件）写进诊断日志，方便定位“没声音”卡在哪一层。
 - **0.15.0**：日语支持——日语词表（自动识别假名、汉字词按词性切分、按首字分组）、日语语音（Edge ja-JP，5 个音色）、日语朗读/导出/闯关。
 - **0.14.0**：错词本 + 错词闯关、连击与连对回心、每题选项数 2–5、主题色「全部文字」下按钮/边框同色。
@@ -135,9 +138,9 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 <details>
 <summary>目录、测试与排查（点开）</summary>
 
-- 技术栈：原生 Java（WebView 外壳）+ 单页 HTML/CSS/JS；tess-two（OCR）、Java-WebSocket（Edge TTS）；手写 `Sec-MS-GEC v2` 令牌；不用 Gradle。
+- 技术栈：原生 Java（WebView 外壳）+ 单页 HTML/CSS/JS；tess-two（OCR，eng+chi_sim+jpn）、Java-WebSocket（Edge TTS）；手写 `Sec-MS-GEC v2` 令牌；不用 Gradle。
 - 目录：`assets/` 界面与模型，`src/com/dsh/wordlesson/` Java，`res/` 图标资源，`lib/` native `.so`，`libs/` jar，`test/` 测试，`tools/` 辅助脚本，`docs/` 演示与截图。
-- 测试：`bash test/run-tests.sh`（jsdom 55 例 + Chromium UI 审计 149 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
+- 测试：`bash test/run-tests.sh`（jsdom 56 例 + Chromium UI 审计 151 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
 - 朗读链路：`speakVoice`（逐段合成 MP3 → MediaPlayer）→ 事件回到网页；失败退备用音源。设置 → 运行自检会给出 7 行结果 + 一句话结论，并自动播测试音。
 - 排查：`下载/DSH-Go/auto-english-diag.txt` 记录启动版本、自检结果、每次语音的开始/成功/失败、播放器事件。
 - 已知构建坑：aapt2/zipalign 只在 x86_64 发布（arm64 主机用 qemu）；JDK 21 + build-tools 34 的 d8 对匿名内部类会 NPE，所以 dex 用 build-tools 30 的 dx。

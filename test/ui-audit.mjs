@@ -157,6 +157,7 @@ await context.addInitScript((data) => {
     speak: () => {},
     stop: () => {},
     pickImage: () => {},
+    takePhoto: () => {},
     renderEntry: () => {},
     playFile: () => {},
     saveFile: () => 'ok:下载/DSH-Go/demo',
@@ -343,6 +344,18 @@ await page.click('#btn-reveal');
 await page.waitForTimeout(120);
 check('显示释义后可以自评', await page.locator('#btn-good').isEnabled());
 await page.screenshot({ path: join(shots, 'review-revealed.png') });
+
+/* 加词页的两个识图入口：直接拍照 + 从相册选图 */
+await page.click('[data-tab="add"]');
+await page.waitForTimeout(120);
+const ocrButtons = await page.evaluate(() => ['btn-camera', 'btn-ocr'].map((id) => {
+  const node = document.getElementById(id);
+  if (!node) return { id, missing: true };
+  const rect = node.getBoundingClientRect();
+  return { id, text: node.textContent.trim(), height: Math.round(rect.height), visible: rect.width > 1 };
+}));
+check('识图有两个入口且可见', ocrButtons.every((item) => !item.missing && item.visible), JSON.stringify(ocrButtons));
+check('识图按钮高度够点', ocrButtons.every((item) => !item.missing && item.height >= 36), JSON.stringify(ocrButtons));
 
 /* 日语入口：语言选择器 + 日语发音者 */
 await page.click('[data-tab="add"]');

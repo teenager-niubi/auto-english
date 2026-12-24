@@ -911,7 +911,7 @@
     waiter({ text: text, error: error });
   };
 
-  function ocrFromImage() {
+  function ocrFromImage(useCamera) {
     return new Promise(function (resolve) {
       if (!window.Native || typeof Native.pickImage !== 'function') {
         resolve({ error: '当前版本不支持图片识别' });
@@ -920,7 +920,8 @@
       var id = 'o' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36);
       ocrWaiters[id] = resolve;
       try {
-        Native.pickImage(id);
+        if (useCamera && typeof Native.takePhoto === 'function') Native.takePhoto(id);
+        else Native.pickImage(id);
       } catch (error) {
         delete ocrWaiters[id];
         resolve({ error: error.message });
@@ -1585,10 +1586,10 @@
     };
 
     // ---- 拍照识词 ----
-    $('btn-ocr').addEventListener('click', async function () {
+    async function runOcr(useCamera) {
       var status = $('ocr-status');
-      status.textContent = '正在识别…（首次会先加载识别模型）';
-      var result = await ocrFromImage();
+      status.textContent = useCamera ? '正在打开相机…（首次识别会先加载模型）' : '正在选图并识别…（首次会先加载识别模型）';
+      var result = await ocrFromImage(useCamera);
       if (result && result.error) {
         status.textContent = result.error;
         toast(result.error);
@@ -1603,7 +1604,9 @@
       box.value = box.value.trim() === '' ? text : box.value + '\n' + text;
       status.textContent = '已识别 ' + text.split('\n').length + ' 行，订正后点「生成新词表」';
       toast('识别完成，共 ' + text.split('\n').length + ' 行');
-    });
+    }
+    $('btn-ocr').addEventListener('click', function () { void runOcr(false); });
+    $('btn-camera').addEventListener('click', function () { void runOcr(true); });
 
     // ---- 播放刚导出的音频 ----
     var lastAudioUri = '';
@@ -1643,7 +1646,7 @@
     });
     $('btn-empty-photo').addEventListener('click', function () {
       setTab('add');
-      setTimeout(function () { $('btn-ocr').click(); }, 120);
+      setTimeout(function () { $('btn-camera').click(); }, 120);
     });
 
     // ---- 顶部滚动阴影 ----
