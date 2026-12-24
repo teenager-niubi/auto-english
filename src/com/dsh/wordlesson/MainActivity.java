@@ -593,12 +593,27 @@ public class MainActivity extends Activity {
                     player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                         @Override
                         public void onCompletion(MediaPlayer mediaPlayer) {
+                            log("playMp3 done id=" + utteranceId);
+                            flushDiag();
                             emit("onDone", utteranceId);
                         }
                     });
+                    player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                        @Override
+                        public boolean onError(MediaPlayer mediaPlayer, int what, int extra) {
+                            log("playMp3 ERR id=" + utteranceId + " what=" + what + " extra=" + extra);
+                            flushDiag();
+                            emit("onError", utteranceId);
+                            return true;
+                        }
+                    });
+                    log("playMp3 start id=" + utteranceId + " bytes=" + file.length());
+                    flushDiag();
                     player.prepare();
                     player.start();
                 } catch (Throwable error) {
+                    log("playMp3 FAIL id=" + utteranceId + " " + error);
+                    flushDiag();
                     emit("onError", utteranceId);
                 }
             }
@@ -910,6 +925,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getEngine() {
             return engine;
+        }
+
+        /** 网页层写一行诊断日志（点播放/走到哪一段），排查“点了没反应”时用。 */
+        @JavascriptInterface
+        public void logDiag(String line) {
+            log("js " + (line == null ? "" : line));
+            flushDiag();
         }
 
         /** 把当前诊断日志写到「下载/DSH-Go/auto-english-diag.txt」。 */

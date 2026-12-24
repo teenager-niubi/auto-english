@@ -636,6 +636,13 @@
 
   /* ------------------------------ 朗读 ------------------------------ */
 
+  // 网页层的排查日志：写进 Android 的 auto-english-diag.txt，点播放后没声音时看它
+  function diag(line) {
+    try {
+      if (window.Native && typeof Native.logDiag === 'function') Native.logDiag(String(line));
+    } catch (error) { /* 日志不能影响朗读 */ }
+  }
+
   function lettersOf(english) {
     var letters = String(english || '').toLowerCase().replace(/[^a-z]/g, '');
     if (letters.length < 2) return '';
@@ -688,6 +695,9 @@
     play.index = 0;
     play.running = true;
     play.kind = play.segments.length ? play.segments[0].kind : '';
+    diag('play ' + entry.english + ' lang=' + langOfEntry(entry) + ' segments=' +
+      play.segments.map(function (item) { return item.kind + ':' + item.lang; }).join(',') +
+      ' engine=' + state.settings.engine + ' ttsReady=' + ttsReady);
     render();
     nextSegment(play.token);
   }
@@ -719,11 +729,14 @@
           var voice = segment.kind === 'zh'
             ? edgeChineseVoice()
             : (segment.lang === 'ja-JP' ? edgeJapaneseVoice() : edgeEnglishVoice());
+          diag('segment ' + segment.kind + ' text=' + segment.text + ' voice=' + voice + ' rate=' + Math.min(1.5, rate));
           Native.speakVoice(segment.text, voice, Math.min(1.5, rate), id);
         } else {
+          diag('segment(system) ' + segment.kind + ' text=' + segment.text + ' lang=' + segment.lang);
           Native.speak(segment.text, segment.lang, rate, Number(state.settings.pitch) || 1, id);
         }
       } catch (error) {
+        diag('segment threw ' + error.message);
         window.__ttsEvent('onError', id);
       }
     }, Math.round((segment.gapBefore || 0) * 1000));
@@ -745,6 +758,7 @@
   }
 
   window.__ttsEvent = function (type, id) {
+    diag('event ' + type + ' id=' + id);
     if (type === 'onDone') {
       if (id !== 's' + play.token + '_' + play.index) return;
       play.index += 1;
