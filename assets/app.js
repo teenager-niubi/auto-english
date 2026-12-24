@@ -1559,6 +1559,11 @@
         '备用音源（公共词典发音）: ' + (data.http ? '可用，' + data.httpBytes + ' 字节' : '不可用'),
         '本机播放器: ' + (data.player === false ? '不可用' : '可用'),
       ];
+      if (data.ocr !== undefined) {
+        lines.push('离线文字识别（中/英/日）: ' + (data.ocr
+          ? '可用，耗时 ' + data.ocrCostMs + 'ms（识别测试图：hello 123）'
+          : '失败：' + (data.ocrError || '未知原因')));
+      }
       var verdict;
       if (data.edge) verdict = '结论：语音可用，下面会自动播一段测试音，能听到就没问题。';
       else if (data.http) verdict = '结论：主音源连不上，但备用音源可用，英文单词还能读（中文释义会没声音）。';
@@ -1588,8 +1593,10 @@
     // ---- 拍照识词 ----
     async function runOcr(useCamera) {
       var status = $('ocr-status');
-      status.textContent = useCamera ? '正在打开相机…（首次识别会先加载模型）' : '正在选图并识别…（首次会先加载识别模型）';
+      status.textContent = useCamera ? '正在打开相机…（首次识别会先加载模型，可能要等几秒）' : '正在选图并识别…（首次会先加载识别模型，可能要等几秒）';
+      diag('ocr start camera=' + useCamera);
       var result = await ocrFromImage(useCamera);
+      diag('ocr end text=' + (result && result.text ? result.text.length : 0) + ' error=' + (result && result.error ? result.error : ''));
       if (result && result.error) {
         status.textContent = result.error;
         toast(result.error);

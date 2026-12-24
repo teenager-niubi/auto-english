@@ -277,21 +277,30 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 try {
+                    log("ocr decode " + uri);
                     Bitmap bitmap = loadBitmap(uri);
                     if (bitmap == null) {
+                        log("ocr decode FAILED (bitmap null)");
+                        flushDiag();
                         cleanupPhoto(photo);
-                        ocrDone(id, "", "图片读不出来");
+                        ocrDone(id, "", "图片读不出来（解码失败）");
                         return;
                     }
+                    log("ocr bitmap " + bitmap.getWidth() + "x" + bitmap.getHeight());
+                    flushDiag();
                     String text = recognize(bitmap);
                     bitmap.recycle();
                     cleanupPhoto(photo);
+                    log("ocr text length=" + (text == null ? -1 : text.length()));
+                    flushDiag();
                     if (text == null || text.trim().isEmpty()) {
                         ocrDone(id, "", "没识别出文字（换个角度或更清晰的图）");
                     } else {
                         ocrDone(id, text.trim(), "");
                     }
                 } catch (Throwable error) {
+                    log("ocr FAILED " + error.getClass().getSimpleName() + ": " + describe(error));
+                    flushDiag();
                     cleanupPhoto(photo);
                     ocrDone(id, "", "识别失败：" + describe(error));
                 }
@@ -325,15 +334,29 @@ public class MainActivity extends Activity {
                 while ((read = input.read(buffer)) > 0) output.write(buffer, 0, read);
                 output.close();
                 input.close();
+                log("ocr model copied " + language + " " + target.length() + " bytes");
             }
-            TessBaseAPI api = new TessBaseAPI();
-            boolean ok = api.init(getFilesDir().getAbsolutePath(), "eng+chi_sim+jpn");
-            if (!ok) {
-                api.end();
-                throw new Exception("tesseract 初始化失败");
+            // 模型读不进来时逐级退回：三语 → 中英 → 纯英文，至少别让整个识图不可用
+            String[] attempts = {"eng+chi_sim+jpn", "eng+chi_sim", "eng"};
+            String lastError = "";
+            for (String languages : attempts) {
+                TessBaseAPI api = new TessBaseAPI();
+                boolean ok = false;
+                try {
+                    ok = api.init(getFilesDir().getAbsolutePath(), languages);
+                } catch (Throwable error) {
+                    lastError = describe(error);
+                }
+                log("ocr tess init [" + languages + "] -> " + ok + (ok ? "" : " (" + lastError + ")"));
+                if (ok) {
+                    tess = api;
+                    tessReady = true;
+                    flushDiag();
+                    return;
+                }
+                try { api.end(); } catch (Throwable ignored) { }
             }
-            tess = api;
-            tessReady = true;
+            throw new Exception("文字模型初始化失败" + (lastError.isEmpty() ? "" : "：" + lastError));
         }
     }
 
@@ -1031,6 +1054,31 @@ public class MainActivity extends Activity {
                     out.append("\"http\":").append(httpOk).append(',');
                     out.append("\"httpBytes\":").append(httpOk ? backup.length() : 0).append(',');
                     out.append("\"player\":").append(audioOutputOk());
+                    // 手动自检时顺手跑一次离线识图（启动自动检查不跑，免得每次启动都加载模型）
+                    if (!"auto".equals(String.valueOf(id))) {
+                        boolean ocrOk = false;
+                        String ocrError = "";
+                        long ocrStart = System.currentTimeMillis();
+                        try {
+                            ensureTess();
+                            Bitmap test = Bitmap.createBitmap(640, 140, Bitmap.Config.ARGB_8888);
+                            Canvas testCanvas = new Canvas(test);
+                            testCanvas.drawColor(android.graphics.Color.WHITE);
+                            Paint testPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                            testPaint.setColor(android.graphics.Color.BLACK);
+                            testPaint.setTextSize(64f);
+                            testCanvas.drawText("hello 123", 20, 90, testPaint);
+                            String sample = recognize(test);
+                            test.recycle();
+                            ocrOk = sample != null && sample.replaceAll("[^A-Za-z0-9]", "").length() > 0;
+                            if (!ocrOk) ocrError = "识别结果为空";
+                        } catch (Throwable error) {
+                            ocrError = describe(error);
+                        }
+                        out.append(",\"ocr\":").append(ocrOk);
+                        out.append(",\"ocrError\":").append(jsonString(ocrError));
+                        out.append(",\"ocrCostMs\":").append(System.currentTimeMillis() - ocrStart);
+                    }
                     out.append("}");
                     log("selftest " + out);
                     flushDiag();

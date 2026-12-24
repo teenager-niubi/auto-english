@@ -339,6 +339,26 @@ await check('设置页自检显示系统语音/DNS/在线合成结果', async ()
   click($('btn-settings-done'));
 });
 
+await check('自检会带上离线识图结果（成功/失败都显示）', async () => {
+  window.__selfTestPayload = { engine: 'edge', systemReady: false, languages: '', dns: true, edge: true, edgeBytes: 11232, edgeCostMs: 2000, edgeError: '', edgePath: '/cache/selftest.mp3', http: true, httpBytes: 9000, player: true, ocr: false, ocrError: '文字模型初始化失败', ocrCostMs: 3200 };
+  click($('btn-settings-top'));
+  await tick(10);
+  click($('btn-selftest'));
+  await tick(80);
+  const failed = $('selftest-output').textContent;
+  if (!failed.includes('离线文字识别')) throw new Error('自检没有识图这一行：' + failed);
+  if (!failed.includes('文字模型初始化失败')) throw new Error('没写识图失败原因：' + failed);
+  window.__selfTestPayload.ocr = true;
+  window.__selfTestPayload.ocrError = '';
+  click($('btn-selftest'));
+  await tick(80);
+  const okText = $('selftest-output').textContent;
+  if (!okText.includes('可用，耗时 3200ms')) throw new Error('识图成功文案不对：' + okText);
+  delete window.__selfTestPayload;
+  click($('btn-settings-done'));
+  await tick(10);
+});
+
 await check('自检失败时把原因翻译成能动手的提示', async () => {
   window.__selfTestPayload = { engine: 'edge', systemReady: false, languages: '', dns: true, edge: false, edgeBytes: 0, edgeCostMs: 900, edgeError: 'HTTP 403 Forbidden', edgePath: '', http: false, httpBytes: 0, player: true };
   click($('btn-settings-top'));

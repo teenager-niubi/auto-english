@@ -56,7 +56,7 @@
 
 ### 方式一：装现成 APK（推荐）
 
-1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.16.0**）。
+1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.16.1**）。
 2. 在手机上点开 APK，允许「安装未知来源应用」，确认安装。**覆盖安装不会丢词表和设置**。
 3. 打开 App，顶部会出现一条语音状态条（进页面自动自检一次）：写着「**语音可用 ✓**」就说明整条链路通了；点开可以看自检细节。
 4. 第一次用：底部「加词」→ 粘贴或拍照识别词表 → 「生成新词表」→ 回「词表」点 ▶ 试听。
@@ -126,6 +126,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 ## 更新记录（最近）
 
+- **0.16.1**：识图排查——识别的每一步（解码、模型加载、文字长度、失败原因）写进诊断日志；自检新增「离线文字识别」一项；模型加载失败时按 中英日 → 中英 → 英文 回退。
 - **0.16.0**：识图增强——加词页多了「**直接拍照**」入口（拍完自动识别，临时照片识别完即删），相册入口改名「从相册选图」；离线 OCR 模型加入 **日语**（`jpn.traineddata`，中/英/日一起用）。
 - **0.15.1**：点播放的每一步（点击、分段、音色、播放器事件）写进诊断日志，方便定位“没声音”卡在哪一层。
 - **0.15.0**：日语支持——日语词表（自动识别假名、汉字词按词性切分、按首字分组）、日语语音（Edge ja-JP，5 个音色）、日语朗读/导出/闯关。
@@ -140,7 +141,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 - 技术栈：原生 Java（WebView 外壳）+ 单页 HTML/CSS/JS；tess-two（OCR，eng+chi_sim+jpn）、Java-WebSocket（Edge TTS）；手写 `Sec-MS-GEC v2` 令牌；不用 Gradle。
 - 目录：`assets/` 界面与模型，`src/com/dsh/wordlesson/` Java，`res/` 图标资源，`lib/` native `.so`，`libs/` jar，`test/` 测试，`tools/` 辅助脚本，`docs/` 演示与截图。
-- 测试：`bash test/run-tests.sh`（jsdom 56 例 + Chromium UI 审计 151 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
+- 测试：`bash test/run-tests.sh`（jsdom 57 例 + Chromium UI 审计 151 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
 - 朗读链路：`speakVoice`（逐段合成 MP3 → MediaPlayer）→ 事件回到网页；失败退备用音源。设置 → 运行自检会给出 7 行结果 + 一句话结论，并自动播测试音。
 - 排查：`下载/DSH-Go/auto-english-diag.txt` 记录启动版本、自检结果、每次语音的开始/成功/失败、播放器事件。
 - 已知构建坑：aapt2/zipalign 只在 x86_64 发布（arm64 主机用 qemu）；JDK 21 + build-tools 34 的 d8 对匿名内部类会 NPE，所以 dex 用 build-tools 30 的 dx。
