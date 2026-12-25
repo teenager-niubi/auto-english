@@ -77,9 +77,13 @@ done
 "$JAVA_HOME/bin/java" -cp "$DX_JAR" com.android.dx.command.Main \
   --dex --min-sdk-version=24 --output="$OUT/dex/classes.dex" "$OUT/classes" "$LIBCLASSES"
 
-echo "[4/6] 打包 classes.dex 与原生库"
+echo "[4/6] 打包 classes.dex 与原生库（必须是 lib/<abi>/*.so，放错位置系统不会加载）"
 ( cd "$OUT/dex" && zip -q "$OUT/base.apk" classes.dex )
-( cd "$PROJECT/lib" && zip -q -r "$OUT/base.apk" arm64-v8a )
+( cd "$PROJECT" && zip -q -r "$OUT/base.apk" lib/arm64-v8a )
+# 守卫：native 库必须在 lib/<abi>/ 下，放 APK 根目录系统不会加载（OCR 全废且只报 TessBaseAPI 错误）
+if ! unzip -l "$OUT/base.apk" | grep -q "lib/arm64-v8a/libtess.so"; then
+  echo "原生库没有出现在 lib/arm64-v8a/ 下，打包路径不对，中止"; exit 1
+fi
 
 echo "[5/6] 对齐"
 $ZIPALIGN -f -p 4 "$OUT/base.apk" "$OUT/aligned.apk"
