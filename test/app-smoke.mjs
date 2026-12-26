@@ -486,6 +486,8 @@ await check('备份全部数据写出 JSON', () => {
   if (payload.app !== 'wordlesson') throw new Error('备份缺少 app 标记');
   if (!Array.isArray(payload.batches)) throw new Error('备份缺少词表');
   if (!payload.settings || typeof payload.settings !== 'object') throw new Error('备份缺少设置');
+  if (!Array.isArray(payload.levels)) throw new Error('备份缺少关卡');
+  if (!payload.mistakes || typeof payload.mistakes !== 'object') throw new Error('备份缺少错词本');
 });
 
 await check('导出朗读音频：逐条调用 renderEntry 并提示结果', async () => {
@@ -1198,6 +1200,48 @@ await check('英语词根词缀：查不到时给出降级提示，面板仍可�
   if ($('morph-panel').hidden) throw new Error('查不到就关掉面板了');
   click($('btn-morph-close'));
   click(doc.querySelector('[data-tab="list"]'));
+});
+
+await check('备份恢复：关卡一起恢复；坏文件/写不进去都不覆盖现有数据', async () => {
+  function feedRestore(obj) {
+    const file = new window.File([JSON.stringify(obj)], 'backup.json', { type: 'application/json' });
+    const input = $('restore-file');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new window.Event('change', { bubbles: true }));
+  }
+  const good = {
+    app: 'wordlesson', version: 3,
+    batches: [{ id: 'bk1', title: '恢复的词表', language: 'en', createdAt: '', entries: [
+      { id: 'x1', seq: 1, category: '首字母 A', initial: 'A', pos: 'n.', english: 'apple', chinese: '苹果', mastered: false, lang: 'en' },
+    ] }],
+    settings: { theme: 'dark' }, currentId: 'bk1', reviewedToday: { date: '', count: 0 },
+    levels: [{ id: 'lv9', name: '恢复的关卡', batchId: 'bk1', entryIds: ['x1'], types: ['en2zh'], count: 0, optionCount: 4, hearts: 3, timerSeconds: 0, order: 'random', replayWrong: false, plays: 0, bestStars: 0, bestScore: 0 }],
+    mistakes: { apple: { english: 'apple', chinese: '苹果', count: 2, at: '' } },
+  };
+  feedRestore(good);
+  await tick(100);
+  let stored = JSON.parse(window.localStorage.getItem('wordlesson.app.v2'));
+  if (stored.batches[0].id !== 'bk1') throw new Error('备份词表没恢复');
+  if (stored.levels.length !== 1 || stored.levels[0].id !== 'lv9') throw new Error('关卡没从备份恢复：' + JSON.stringify(stored.levels));
+  if (!stored.mistakes.apple) throw new Error('错词本没从备份恢复');
+  if (stored.settings.theme !== 'dark') throw new Error('设置没恢复');
+
+  // 坏文件：batches 里的词表缺 entries → 放弃，不动数据
+  feedRestore({ app: 'wordlesson', batches: [{ id: 'bad', title: '坏的' }] });
+  await tick(100);
+  stored = JSON.parse(window.localStorage.getItem('wordlesson.app.v2'));
+  if (stored.batches[0].id !== 'bk1') throw new Error('坏备份覆盖了现有数据');
+  if (!$('backup-note').textContent.includes('恢复失败')) throw new Error('坏备份没提示：' + $('backup-note').textContent);
+
+  // 写不进去：模拟配额满，恢复必须回滚
+  const originalSet = window.Storage.prototype.setItem;
+  window.Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };
+  feedRestore(Object.assign({}, good, { batches: [Object.assign({}, good.batches[0], { id: 'bk2', title: '另一份' })] }));
+  await tick(100);
+  window.Storage.prototype.setItem = originalSet;
+  stored = JSON.parse(window.localStorage.getItem('wordlesson.app.v2'));
+  if (stored.batches[0].id !== 'bk1') throw new Error('写不进去时没回滚：' + stored.batches[0].id);
+  if (!$('backup-note').textContent.includes('已保持恢复前的数据')) throw new Error('写失败提示不对：' + $('backup-note').textContent);
 });
 
 await check('清除数据后回到空状态', () => {

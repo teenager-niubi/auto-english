@@ -57,7 +57,7 @@
 
 ### 方式一：装现成 APK（推荐）
 
-1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.17.0**）。
+1. 打开仓库的 [Releases](https://github.com/teenager-niubi/auto-english/releases) 页面，下载最新的 `AutoEnglish-x.y.z.apk`（当前 **0.17.1**）。
 2. 在手机上点开 APK，允许「安装未知来源应用」，确认安装。**覆盖安装不会丢词表和设置**。
 3. 打开 App，顶部会出现一条语音状态条（进页面自动自检一次）：写着「**语音可用 ✓**」就说明整条链路通了；点开可以看自检细节。
 4. 第一次用：底部「加词」→ 粘贴或拍照识别词表 → 「生成新词表」→ 回「词表」点 ▶ 试听。
@@ -111,7 +111,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 - 日语汉字词建议带词性写（`学校 n. 学校`），纯汉字且无空格的行会落成「待补全」，需要行内改一下。
 - 备用音源只读英文单词/短语（中文释义、拼读没有备用方案）。
 - 主音源用的是公开的 Edge 语音接口，不是官方 SDK，接口变了就得跟着改。
-- 数据只在本机 App 内，**卸载即丢**，请用「保存 → 备份 JSON」。
+- 数据只在本机 App 内，**卸载即丢**，请用「保存 → 备份 JSON」。备份/恢复只做基础保护（JSON 能解析、词表结构完整、确认框写清数量、写入失败回滚），**没有校验和/加密**，也不防手工改过的文件；备份文件里存的是明文。
 - 界面语言目前只有中文。
 
 ## 路线图
@@ -130,6 +130,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 ## 更新记录（最近）
 
+- **0.17.1**：备份恢复加固——备份补上**关卡**（之前会丢）；恢复前先校验词表结构并核对数量；写不进存储时回滚，坏文件不动现有数据。
 - **0.17.0**：英语「词根」面板——本地词缀表离线拆词（前缀/后缀/词根 + 中文含义）、Wiktionary 词源构词拆分与全部派生词；结果内存缓存。
 - **0.16.2**：**修复识图失败根因**——构建脚本把原生库打到了 APK 根目录 `arm64-v8a/` 而不是 `lib/arm64-v8a/`，系统加载不到 `libtess.so`，任何图片识别都抛 TessBaseAPI 相关错误；已改回 `lib/arm64-v8a/` 并验证。
 - **0.16.1**：识图排查——识别的每一步（解码、模型加载、文字长度、失败原因）写进诊断日志；自检新增「离线文字识别」一项；模型加载失败时按 中英日 → 中英 → 英文 回退。
@@ -147,7 +148,7 @@ bash build.sh          # 不用 Gradle：aapt2 → javac → dx → zipalign →
 
 - 技术栈：原生 Java（WebView 外壳）+ 单页 HTML/CSS/JS；tess-two（OCR，eng+chi_sim+jpn）、Java-WebSocket（Edge TTS）；手写 `Sec-MS-GEC v2` 令牌；不用 Gradle。
 - 目录：`assets/` 界面与模型，`src/com/dsh/wordlesson/` Java，`res/` 图标资源，`lib/` native `.so`，`libs/` jar，`test/` 测试，`tools/` 辅助脚本，`docs/` 演示与截图。
-- 测试：`bash test/run-tests.sh`（jsdom 60 例 + Chromium UI 审计 157 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
+- 测试：`bash test/run-tests.sh`（jsdom 61 例 + Chromium UI 审计 157 项 × 3 视口 + 负控 + Java 四套）；`node test/app-smoke.mjs` 只跑界面用例；`node tools/record-demo.mjs` 重录演示 GIF。
 - 朗读链路：`speakVoice`（逐段合成 MP3 → MediaPlayer）→ 事件回到网页；失败退备用音源。设置 → 运行自检会给出 7 行结果 + 一句话结论，并自动播测试音。
 - 排查：`下载/DSH-Go/auto-english-diag.txt` 记录启动版本、自检结果、每次语音的开始/成功/失败、播放器事件。
 - 已知构建坑：aapt2/zipalign 只在 x86_64 发布（arm64 主机用 qemu）；JDK 21 + build-tools 34 的 d8 对匿名内部类会 NPE，所以 dex 用 build-tools 30 的 dx。

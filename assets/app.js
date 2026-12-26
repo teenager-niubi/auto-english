@@ -87,8 +87,10 @@
         levels: state.levels,
         mistakes: state.mistakes,
       }));
+      return true;
     } catch (error) {
       toast('保存失败：' + error.message);
+      return false;
     }
   }
 
@@ -2158,16 +2160,17 @@
     $('btn-backup').addEventListener('click', function () {
       var payload = {
         app: 'wordlesson',
-        version: 2,
+        version: 3,
         exportedAt: new Date().toISOString(),
         batches: state.batches,
         settings: state.settings,
         currentId: state.currentId,
         reviewedToday: state.reviewedToday,
+        levels: state.levels,
         mistakes: state.mistakes,
       };
       saveText('wordlesson-backup-' + todayKey() + '.json', JSON.stringify(payload, null, 2), 'application/json');
-      $('backup-note').textContent = '备份含 ' + state.batches.length + ' 个词表、共 ' + state.batches.reduce(function (sum, item) { return sum + item.entries.length; }, 0) + ' 条。';
+      $('backup-note').textContent = '备份含 ' + state.batches.length + ' 个词表、共 ' + state.batches.reduce(function (sum, item) { return sum + item.entries.length; }, 0) + ' 条、' + state.levels.length + ' 个关卡。';
     });
     $('btn-restore').addEventListener('click', function () { $('restore-file').click(); });
     $('restore-file').addEventListener('change', function (event) {
@@ -2178,20 +2181,51 @@
       reader.onload = function () {
         try {
           var parsed = JSON.parse(String(reader.result || ''));
-          if (!parsed || !Array.isArray(parsed.batches)) throw new Error('不是本 App 的备份文件');
-          if (!window.confirm('用备份覆盖当前 ' + state.batches.length + ' 个词表？')) return;
+          // 先完整校验，任何一处不对都不动现有数据
+          if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.batches)) throw new Error('不是本 App 的备份文件');
+          parsed.batches.forEach(function (item) {
+            if (!item || typeof item !== 'object' || !Array.isArray(item.entries)) {
+              throw new Error('备份文件里有损坏的词表（缺少词条列表），已放弃恢复');
+            }
+          });
+          if (parsed.settings !== undefined && (parsed.settings === null || typeof parsed.settings !== 'object')) {
+            throw new Error('备份里的设置格式不对，已放弃恢复');
+          }
+          var incomingEntries = parsed.batches.reduce(function (sum, item) { return sum + item.entries.length; }, 0);
+          var incomingLevels = Array.isArray(parsed.levels) ? parsed.levels.length : 0;
+          var currentEntries = state.batches.reduce(function (sum, item) { return sum + item.entries.length; }, 0);
+          if (!window.confirm('用备份覆盖当前 ' + state.batches.length + ' 个词表（' + currentEntries + ' 条）？\n备份里：' +
+              parsed.batches.length + ' 个词表、' + incomingEntries + ' 条、' + incomingLevels + ' 个关卡。')) return;
+
+          var before = {
+            batches: state.batches, settings: state.settings, currentId: state.currentId,
+            reviewedToday: state.reviewedToday, levels: state.levels, mistakes: state.mistakes,
+          };
           state.batches = parsed.batches;
           state.settings = Object.assign({}, DEFAULT_SETTINGS, parsed.settings || {});
           state.currentId = parsed.currentId && parsed.batches.some(function (item) { return item.id === parsed.currentId; })
             ? parsed.currentId
             : (parsed.batches.length ? parsed.batches[0].id : null);
           state.reviewedToday = parsed.reviewedToday || { date: '', count: 0 };
+          state.levels = Array.isArray(parsed.levels) ? parsed.levels : [];
           state.mistakes = parsed.mistakes && typeof parsed.mistakes === 'object' ? parsed.mistakes : {};
+          state.quest = null;
+          state.editing = null;
           resetReviewQueue();
-          save();
+          if (!save()) {
+            // 写不进本机存储（比如空间满了）：把内存也退回恢复前，避免“界面变了但没存住”
+            state.batches = before.batches;
+            state.settings = before.settings;
+            state.currentId = before.currentId;
+            state.reviewedToday = before.reviewedToday;
+            state.levels = before.levels;
+            state.mistakes = before.mistakes;
+            throw new Error('恢复后写不进本机存储（可能空间不足），已保持恢复前的数据');
+          }
           fillSettings();
           render();
-          $('backup-note').textContent = '已恢复 ' + parsed.batches.length + ' 个词表。';
+          $('backup-note').textContent = '已恢复 ' + parsed.batches.length + ' 个词表、' + incomingEntries + ' 条' +
+            (incomingLevels ? '、' + incomingLevels + ' 个关卡' : '') + '。';
           toast('恢复完成');
         } catch (error) {
           $('backup-note').textContent = '恢复失败：' + error.message;
