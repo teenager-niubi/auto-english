@@ -829,6 +829,58 @@ public class MainActivity extends Activity {
             }, "wl-edge-render").start();
         }
 
+        /**
+         * 查英语词源 / 派生词：Wiktionary 的 wikitext 原文（网页层负责解析成可读结构）。
+         * 回调 window.__lookupResult(id, wikitext, error)。在线功能，断网时返回错误。
+         */
+        @JavascriptInterface
+        public void lookupWord(final String word, final String id) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String wikitext = "";
+                    String error = "";
+                    java.net.HttpURLConnection conn = null;
+                    try {
+                        String encoded = java.net.URLEncoder.encode(String.valueOf(word == null ? "" : word).trim(), "UTF-8");
+                        java.net.URL url = new java.net.URL("https://en.wiktionary.org/w/api.php?action=parse&page="
+                            + encoded + "&prop=wikitext&redirects=1&format=json&formatversion=1");
+                        conn = (java.net.HttpURLConnection) url.openConnection();
+                        conn.setConnectTimeout(12000);
+                        conn.setReadTimeout(15000);
+                        conn.setRequestProperty("User-Agent", "AutoEnglish/0.17 (Android vocabulary app)");
+                        conn.setRequestProperty("Accept", "application/json");
+                        int code = conn.getResponseCode();
+                        if (code != 200) {
+                            error = "HTTP " + code;
+                        } else {
+                            InputStream input = conn.getInputStream();
+                            java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                            byte[] chunk = new byte[8192];
+                            int read;
+                            while ((read = input.read(chunk)) > 0 && buffer.size() < 3000000) {
+                                buffer.write(chunk, 0, read);
+                            }
+                            input.close();
+                            String body = new String(buffer.toByteArray(), "UTF-8");
+                            org.json.JSONObject root = new org.json.JSONObject(body);
+                            if (root.has("error")) {
+                                error = root.getJSONObject("error").optString("info", "Wiktionary 上没有这个词");
+                            } else {
+                                wikitext = root.getJSONObject("parse").getJSONObject("wikitext").getString("*");
+                            }
+                        }
+                    } catch (Throwable failure) {
+                        error = describe(failure);
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                    js("window.__lookupResult && window.__lookupResult('" + safe(id) + "',"
+                        + jsonString(wikitext) + "," + jsonString(error) + ")");
+                }
+            }, "wl-wiktionary").start();
+        }
+
         /** 直接打开相机拍一张，拍完自动识别。回调 window.__ocrResult(id, text, error)。 */
         @JavascriptInterface
         public void takePhoto(String id) {

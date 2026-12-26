@@ -27,6 +27,7 @@ let openedStore = 0;
 const engineCalls = [];
 const selfTestCalls = [];
 const renderCalls = [];
+const lookupCalls = [];
 const dom = new JSDOM(html, {
   runScripts: 'outside-only',
   url: 'http://localhost/app.html',
@@ -51,6 +52,11 @@ window.Native = {
   },
   pickImage: (id) => { setTimeout(() => window.__ocrResult(id, 'zebra n. 斑马\nquiet adj. 安静的', ''), 0); },
   takePhoto: (id) => { setTimeout(() => window.__ocrResult(id, 'りんご n. 苹果\nたべる vt. 吃', ''), 0); },
+  lookupWord: (word, id) => {
+    lookupCalls.push(word);
+    const wiki = window.__wikiFixtures && window.__wikiFixtures[word.toLowerCase()];
+    setTimeout(() => window.__lookupResult(id, wiki || '', wiki ? '' : '词条不存在'), 0);
+  },
   playFile: (uri, id) => { playedFiles.push(uri); },
   renderEntry: (english, letters, chinese, accent, zhLang, rate, pitch, filename, id) => {
     renderCalls.push({ english, letters, chinese, accent, zhLang });
@@ -64,6 +70,11 @@ window.Native = {
   stop: () => { spoken.push({ stop: true }); },
   saveFile: (name, content, mime) => { saved.push({ name, content, mime }); return `ok:下载/DSH-Go/${name}`; },
   share: () => {},
+};
+window.__wikiFixtures = {
+  happy: '==English==\n===Etymology===\nFrom {{der|en|enm|happy||fortunate, happy}}; equivalent to {{af|en|hap<t:chance, luck>|-y<id:adjectival>}}.\n====Derived terms====\n{{col|en|happily|happiness|happy-go-lucky|unhappy}}\n',
+  unhappy: '==English==\n===Etymology===\nFrom {{inh|en|enm|unhappy}}; equivalent to {{prefix|en|un|happy}}.\n====Derived terms====\n* {{l|en|unhappiness}}\n* {{l|en|unhappily}}\n',
+  unhappiness: '==English==\n===Etymology===\nFrom {{suffix|en|unhappy|ness}}.\n====Derived terms====\n* {{l|en|unhappiness}}\n',
 };
 window.confirm = () => true;
 window.scrollTo = () => {};
@@ -1115,6 +1126,78 @@ await check('日语：闯关听音题自动用日语语音朗读', async () => {
   await tick(10);
   click(doc.querySelector('[data-tab="list"]'));
   await tick(10);
+});
+
+await check('英语词根词缀：面板显示 Wiktionary 构词拆分与派生词', async () => {
+  click(doc.querySelector('[data-tab="add"]'));
+  $('lang').value = 'auto';
+  type($('text'), 'happy adj. 快乐的\nunhappy adj. 不快乐的\nblame vt. 责备');
+  click($('btn-ingest'));
+  await tick(20);
+  const happyRow = Array.prototype.slice.call(rows()).filter((node) => {
+    const en = node.querySelector('.en');
+    return en && en.textContent.trim() === 'happy';
+  })[0];
+  if (!happyRow) throw new Error('找不到 happy 那一行');
+  const morphBtn = happyRow.querySelector('[data-morph]');
+  if (!morphBtn) throw new Error('英语行没有「词根」按钮');
+  lookupCalls.length = 0;
+  click(morphBtn);
+  await tick(60);
+  if ($('morph-panel').hidden) throw new Error('面板没打开');
+  if ($('morph-word').textContent !== 'happy') throw new Error('词不对：' + $('morph-word').textContent);
+  const wiki = $('morph-wiki').textContent;
+  if (!wiki.includes('派生词（4 个）')) throw new Error('派生词数量不对：' + wiki);
+  if (!wiki.includes('happily') || !wiki.includes('happiness') || !wiki.includes('unhappy')) throw new Error('派生词缺失：' + wiki);
+  if (!wiki.includes('hap') || !wiki.includes('-y')) throw new Error('构词拆分缺失：' + wiki);
+  if (!wiki.includes('fortunate')) throw new Error('词源文本缺失：' + wiki);
+  if (!$('morph-note').textContent.includes('Wiktionary')) throw new Error('缺少 Wiktionary 出处');
+  if (lookupCalls.length !== 1) throw new Error('查词次数不对：' + lookupCalls.length);
+
+  // 关掉再开：应该走缓存，不再请求
+  click($('btn-morph-close'));
+  if (!$('morph-panel').hidden) throw new Error('关闭没生效');
+  click(morphBtn);
+  await tick(40);
+  if (lookupCalls.length !== 1) throw new Error('重复打开又查了一次：' + lookupCalls.length);
+  click($('btn-morph-close'));
+});
+
+await check('英语词根词缀：本地词缀表离线也能拆出前缀/后缀', async () => {
+  click(doc.querySelector('[data-tab="add"]'));
+  $('lang').value = 'auto';
+  type($('text'), 'unhappiness n. 不幸福');
+  click($('btn-ingest'));
+  await tick(20);
+  const row = rows()[0];
+  click(row.querySelector('[data-morph]'));
+  await tick(60);
+  const local = $('morph-local').textContent;
+  if (!local.includes('un-') || !local.includes('-ness') || !local.includes('happi')) throw new Error('本地拆词不对：' + local);
+  if (!$('morph-local').textContent.includes('前缀') && !local.includes('不；相反')) throw new Error('没有中文含义');
+  const wiki = $('morph-wiki').textContent;
+  if (!wiki.includes('unhappy') || !wiki.includes('+')) throw new Error('Wiktionary 拆分不对：' + wiki);
+  click($('btn-morph-close'));
+});
+
+await check('英语词根词缀：查不到时给出降级提示，面板仍可用', async () => {
+  click(doc.querySelector('[data-tab="add"]'));
+  type($('add-text'), 'blame vt. 责备');
+  click($('btn-add-submit'));
+  await tick(20);
+  click(doc.querySelector('[data-tab="list"]'));
+  await tick(20);
+  const blameRow = Array.prototype.slice.call(rows()).filter((node) => {
+    const en = node.querySelector('.en');
+    return en && en.textContent.trim() === 'blame';
+  })[0];
+  if (!blameRow) throw new Error('找不到 blame 行');
+  click(blameRow.querySelector('[data-morph]'));
+  await tick(60);
+  if (!$('morph-wiki').textContent.includes('没查到 Wiktionary 词源')) throw new Error('没有降级提示：' + $('morph-wiki').textContent);
+  if ($('morph-panel').hidden) throw new Error('查不到就关掉面板了');
+  click($('btn-morph-close'));
+  click(doc.querySelector('[data-tab="list"]'));
 });
 
 await check('清除数据后回到空状态', () => {

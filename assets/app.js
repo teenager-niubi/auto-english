@@ -130,6 +130,448 @@
     return String(state.settings.jaVoice || 'ja-JP-NanamiNeural');
   }
 
+  /* ------------------------------ 英语词根词缀（本地表 + 在线词源） ------------------------------ */
+
+  // 常见前缀/后缀 + 中文含义（本地表，离线可用；“可能的结构”仅供参考）
+  var AFFIX_LIST = [
+    { f: 'un-', m: '不；相反' }, { f: 're-', m: '再；回；向后' }, { f: 'in-', m: '不；无' },
+    { f: 'im-', m: '不；无（用在 b/p/m 前）' }, { f: 'ir-', m: '不（用在 r 前）' }, { f: 'il-', m: '不（用在 l 前）' },
+    { f: 'dis-', m: '不；分开' }, { f: 'mis-', m: '错误；坏' }, { f: 'non-', m: '非；不' },
+    { f: 'pre-', m: '在前；预先' }, { f: 'post-', m: '在后；之后' }, { f: 'anti-', m: '反对；抗' },
+    { f: 'auto-', m: '自己；自动' }, { f: 'co-', m: '共同' }, { f: 'com-', m: '共同；一起' },
+    { f: 'con-', m: '共同；一起' }, { f: 'col-', m: '共同（用在 l 前）' }, { f: 'cor-', m: '共同（用在 r 前）' },
+    { f: 'de-', m: '向下；去掉；否定' }, { f: 'en-', m: '使…；进入' }, { f: 'em-', m: '使…（用在 b/p/m 前）' },
+    { f: 'ex-', m: '向外；前任' }, { f: 'extra-', m: '超出；额外' }, { f: 'fore-', m: '在前；预先' },
+    { f: 'hyper-', m: '过度；超' }, { f: 'hypo-', m: '在下面；不足' }, { f: 'inter-', m: '在…之间；相互' },
+    { f: 'intra-', m: '在…内部' }, { f: 'macro-', m: '大的' }, { f: 'micro-', m: '小的；微' },
+    { f: 'mono-', m: '单一' }, { f: 'multi-', m: '多' }, { f: 'out-', m: '向外；超过' },
+    { f: 'over-', m: '过度；在上' }, { f: 'poly-', m: '多' }, { f: 'pro-', m: '向前；支持' },
+    { f: 'semi-', m: '半' }, { f: 'sub-', m: '在下面；次' }, { f: 'super-', m: '在上面；超过' },
+    { f: 'trans-', m: '穿过；转移' }, { f: 'tri-', m: '三' }, { f: 'bi-', m: '二；双' },
+    { f: 'uni-', m: '一；单' }, { f: 'tele-', m: '远' }, { f: 'under-', m: '在下；不足' },
+    { f: 'ultra-', m: '超；极端' }, { f: 'mal-', m: '坏；恶' }, { f: 'bene-', m: '好；善' },
+    { f: '-able', m: '可…的；能…的' }, { f: '-ible', m: '可…的（词干变体）' }, { f: '-al', m: '…的；…行为' },
+    { f: '-ial', m: '…的' }, { f: '-ic', m: '…的' }, { f: '-ical', m: '…的' },
+    { f: '-ant', m: '…的；…者' }, { f: '-ent', m: '…的；…者' }, { f: '-ary', m: '…的；…者' },
+    { f: '-ate', m: '使…；…的' }, { f: '-dom', m: '领域；状态' }, { f: '-ed', m: '过去式/过去分词；带有的' },
+    { f: '-en', m: '使…；由…制成' }, { f: '-er', m: '…者；…的工具；比较级' }, { f: '-or', m: '…者；…物' },
+    { f: '-ful', m: '充满…的' }, { f: '-hood', m: '时期；身份；状态' }, { f: '-ify', m: '使…；…化' },
+    { f: '-ing', m: '正在…；动名词' }, { f: '-ion', m: '行为；状态；结果' }, { f: '-tion', m: '行为；状态；结果' },
+    { f: '-sion', m: '行为；状态' }, { f: '-ation', m: '行为；过程' }, { f: '-ish', m: '有点…的；属于…的' },
+    { f: '-ism', m: '主义；学说；行为' }, { f: '-ist', m: '…者；…家' }, { f: '-ity', m: '性质；状态' },
+    { f: '-ive', m: '有…性质的' }, { f: '-ize', m: '使…化' }, { f: '-ise', m: '使…化（英式拼写）' },
+    { f: '-less', m: '没有…的' }, { f: '-let', m: '小…' }, { f: '-like', m: '像…的' },
+    { f: '-ly', m: '…地；像…的' }, { f: '-ment', m: '行为；结果；工具' }, { f: '-ness', m: '性质；状态' },
+    { f: '-ology', m: '…学；…论' }, { f: '-ous', m: '充满…的；有…性质的' }, { f: '-ship', m: '身份；状态；关系' },
+    { f: '-some', m: '容易…的；引起…的' }, { f: '-ure', m: '行为；结果' }, { f: '-ward', m: '向…方向' },
+    { f: '-wise', m: '按…方式；在…方面' }, { f: '-y', m: '有点…的；多…的' }, { f: '-ance', m: '状态；行为' },
+    { f: '-ence', m: '状态；行为' }, { f: '-cy', m: '状态；职位' }
+  ];
+
+  // 常见词根（在单词里找子串，长词根优先；可能误命中，标“可能”）
+  var ROOT_LIST = [
+    { f: 'spect', m: '看' }, { f: 'port', m: '拿；运' }, { f: 'dict', m: '说' }, { f: 'ject', m: '投' },
+    { f: 'struct', m: '建造' }, { f: 'cred', m: '相信' }, { f: 'scrib', m: '写' }, { f: 'script', m: '写' },
+    { f: 'rupt', m: '破' }, { f: 'tract', m: '拉' }, { f: 'vis', m: '看' }, { f: 'vid', m: '看' },
+    { f: 'aud', m: '听' }, { f: 'bio', m: '生命' }, { f: 'geo', m: '地球' }, { f: 'graph', m: '写；画' },
+    { f: 'phon', m: '声音' }, { f: 'tele', m: '远' }, { f: 'therm', m: '热' }, { f: 'hydro', m: '水' },
+    { f: 'chron', m: '时间' }, { f: 'log', m: '说；学科' }, { f: 'meter', m: '测量' }, { f: 'metr', m: '测量' },
+    { f: 'morph', m: '形状' }, { f: 'path', m: '感情；病痛' }, { f: 'psych', m: '心理' }, { f: 'scope', m: '看' },
+    { f: 'sol', m: '太阳' }, { f: 'vac', m: '空' }, { f: 'ven', m: '来' }, { f: 'vent', m: '来' },
+    { f: 'vert', m: '转' }, { f: 'vers', m: '转' }, { f: 'voc', m: '叫；声音' }, { f: 'vok', m: '叫；声音' },
+    { f: 'cess', m: '走；让' }, { f: 'ceed', m: '走' }, { f: 'cede', m: '走；让' }, { f: 'duc', m: '引导' },
+    { f: 'duct', m: '引导' }, { f: 'fac', m: '做' }, { f: 'fact', m: '做' }, { f: 'fect', m: '做' },
+    { f: 'fer', m: '带' }, { f: 'flu', m: '流' }, { f: 'flux', m: '流' }, { f: 'gen', m: '产生' },
+    { f: 'grad', m: '走；步' }, { f: 'gress', m: '走' }, { f: 'mit', m: '送' }, { f: 'miss', m: '送' },
+    { f: 'mot', m: '动' }, { f: 'mov', m: '动' }, { f: 'pend', m: '挂；称' }, { f: 'pens', m: '挂；称' },
+    { f: 'pos', m: '放' }, { f: 'pon', m: '放' }, { f: 'press', m: '压' }, { f: 'sens', m: '感觉' },
+    { f: 'sent', m: '感觉' }, { f: 'sist', m: '站' }, { f: 'stat', m: '站' }, { f: 'stit', m: '站' },
+    { f: 'tain', m: '拿住' }, { f: 'ten', m: '拿住' }, { f: 'tent', m: '拿住' }, { f: 'tend', m: '伸' },
+    { f: 'tens', m: '伸' }, { f: 'tort', m: '扭' }, { f: 'vad', m: '走' }, { f: 'vas', m: '走' },
+    { f: 'viv', m: '生命' }, { f: 'vit', m: '生命' }, { f: 'aqua', m: '水' }, { f: 'bibl', m: '书' },
+    { f: 'cap', m: '头；抓' }, { f: 'cept', m: '拿' }, { f: 'cip', m: '拿' }, { f: 'frag', m: '碎' }
+  ];
+
+  function analyzeAffixes(word) {
+    var w = String(word || '').toLowerCase().replace(/[^a-z]/g, '');
+    var out = { prefixes: [], suffixes: [], roots: [], stem: '' };
+    if (w.length < 3) return out;
+    AFFIX_LIST.forEach(function (item) {
+      var form = item.f;
+      var bare = form.replace(/-/g, '');
+      if (bare.length < 2 || bare === w) return;
+      if (form.charAt(form.length - 1) === '-' && w.indexOf(bare) === 0 && w.length > bare.length + 2) {
+        out.prefixes.push({ text: form, bare: bare, meaning: item.m });
+      } else if (form.charAt(0) === '-' && w.slice(-bare.length) === bare && w.length > bare.length + 2) {
+        out.suffixes.push({ text: form, bare: bare, meaning: item.m });
+      }
+    });
+    function keepLongest(list) {
+      list.sort(function (a, b) { return b.bare.length - a.bare.length; });
+      var kept = [];
+      list.forEach(function (item) {
+        if (kept.some(function (other) { return other.bare.indexOf(item.bare) >= 0; })) return;
+        kept.push(item);
+      });
+      return kept;
+    }
+    out.prefixes = keepLongest(out.prefixes);
+    out.suffixes = keepLongest(out.suffixes);
+    // 只保留一个前缀、一个后缀用于拆词干（最长的那个）
+    var prefix = out.prefixes[0] ? out.prefixes[0].bare : '';
+    var suffix = out.suffixes[0] ? out.suffixes[0].bare : '';
+    var stem = w;
+    if (prefix) stem = stem.slice(prefix.length);
+    if (suffix && stem.length > suffix.length) stem = stem.slice(0, -suffix.length);
+    out.stem = stem.length >= 2 ? stem : '';
+    ROOT_LIST.forEach(function (item) {
+      if (item.f.length < 3) return;
+      var at = w.indexOf(item.f);
+      if (at >= 0) {
+        if (out.roots.some(function (r) { return r.text === item.f; })) return;
+        out.roots.push({ text: item.f, meaning: item.m });
+      }
+    });
+    out.roots.sort(function (a, b) { return b.text.length - a.text.length; });
+    out.roots = out.roots.slice(0, 4);
+    return out;
+  }
+
+  /* ---------- Wiktionary 词源/派生词解析（只读，查询结果缓存在内存） ---------- */
+
+  function splitTopLevel(text, sep) {
+    var out = [];
+    var depthBrace = 0;
+    var depthBracket = 0;
+    var cur = '';
+    for (var i = 0; i < text.length; i += 1) {
+      if (text.substr(i, 2) === '{{') { depthBrace += 1; cur += '{{'; i += 1; continue; }
+      if (text.substr(i, 2) === '}}' && depthBrace > 0) { depthBrace -= 1; cur += '}}'; i += 1; continue; }
+      if (text.substr(i, 2) === '[[') { depthBracket += 1; cur += '[['; i += 1; continue; }
+      if (text.substr(i, 2) === ']]' && depthBracket > 0) { depthBracket -= 1; cur += ']]'; i += 1; continue; }
+      if (text.charAt(i) === sep && depthBrace === 0 && depthBracket === 0) { out.push(cur); cur = ''; continue; }
+      cur += text.charAt(i);
+    }
+    out.push(cur);
+    return out;
+  }
+
+  function stripTemplateArgs(part) {
+    var gloss = '';
+    var m = /<t:([^>]+)>/.exec(part);
+    if (m) gloss = m[1].trim();
+    var text = part.replace(/<[^>]*>/g, '').trim();
+    return { text: text, gloss: gloss };
+  }
+
+  function cleanWikiInline(text, word) {
+    var s = String(text || '');
+    s = s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2');
+    s = s.replace(/\[\[([^\]]+)\]\]/g, '$1');
+    s = s.replace(/\{\{PAGENAME\}\}/g, word || '');
+    s = s.replace(/'''?/g, '');
+    s = s.replace(/<[^>]+>/g, '');
+    s = s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+    return s;
+  }
+
+  function cleanWikiText(text, word, partsOut) {
+    var s = String(text || '');
+    var guard = 0;
+    while (s.indexOf('{{') >= 0 && guard < 400) {
+      guard += 1;
+      var start = s.indexOf('{{');
+      var depth = 0;
+      var end = -1;
+      for (var i = start; i < s.length - 1; i += 1) {
+        if (s.substr(i, 2) === '{{') { depth += 1; i += 1; }
+        else if (s.substr(i, 2) === '}}') { depth -= 1; i += 1; if (depth === 0) { end = i + 1; break; } }
+      }
+      if (end < 0) { s = s.slice(0, start) + s.slice(start + 2); continue; }
+      var raw = s.slice(start, end);
+      var args = splitTopLevel(raw.slice(2, -2), '|').map(function (item) { return item.trim(); });
+      var name = (args[0] || '').toLowerCase();
+      var rest = args.slice(1);
+      var replacement = '';
+      if (name === 'prefix' || name === 'suffix' || name === 'confix' || name === 'af' || name === 'affix' ||
+          name === 'compound' || name === 'blend' || name === 'pre' || name === 'suf') {
+        var parts = rest.filter(function (a) { return a !== '' && a.indexOf('=') < 0 && a !== 'en'; });
+        var rendered = [];
+        parts.forEach(function (a, idx) {
+          var p = stripTemplateArgs(a);
+          var txt = p.text;
+          if (txt === '') return;
+          if ((name === 'prefix' || name === 'pre') && idx === 0 && txt.slice(-1) !== '-') txt += '-';
+          if ((name === 'suffix' || name === 'suf') && idx === parts.length - 1 && txt.charAt(0) !== '-') txt = '-' + txt;
+          if (partsOut) partsOut.push({ text: txt, gloss: p.gloss });
+          rendered.push(txt + (p.gloss ? '（' + p.gloss + '）' : ''));
+        });
+        replacement = rendered.join(' + ');
+      } else if (name === 'm' || name === 'l' || name === 'mention' || name === 'term' || name === 'link' || name === 'm+' || name === 'l+') {
+        var w = rest[1] || rest[0] || '';
+        var gloss = rest[3] || '';
+        replacement = w + (gloss ? '（' + gloss + '）' : '');
+      } else if (name === 'der' || name === 'inh' || name === 'bor' || name === 'borrow' || name === 'derived' || name === 'from' || name === 'calque' || name === 'lbor') {
+        var srcWord = rest[2] || '';
+        var srcGloss = rest[4] || '';
+        replacement = srcWord + (srcGloss ? '（' + srcGloss + '）' : '');
+      } else if (name === 'gloss') {
+        replacement = rest[1] ? '（' + rest[1] + '）' : '';
+      } else {
+        replacement = '';
+      }
+      s = s.slice(0, start) + replacement + s.slice(end);
+    }
+    s = cleanWikiInline(s, word);
+    s = s.replace(/[\s,;:]+$/g, '').replace(/^[\s,;:]+/g, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    return s;
+  }
+
+  function parseWikiWord(wikitext, word) {
+    var text = String(wikitext || '');
+    var result = { etymology: '', parts: [], derived: [], found: false };
+    var m = /^==\s*English\s*==\s*$/m.exec(text);
+    if (!m) return result;
+    result.found = true;
+    var tail = text.slice(m.index + m[0].length).split('\n');
+    var englishLines = [];
+    for (var i = 0; i < tail.length; i += 1) {
+      if (/^==[^=]/.test(tail[i])) break;
+      englishLines.push(tail[i]);
+    }
+    var en = englishLines.join('\n');
+    var lines = en.split('\n');
+
+    // 词源：=== Etymology ... === 到下一个标题
+    var cleaned = [];
+    var collecting = false;
+    var cur = [];
+    function flushEtymology() {
+      if (!cur.length) return;
+      var chunk = cur.join('\n');
+      var c = cleanWikiText(chunk, word, result.parts);
+      if (c && cleaned.indexOf(c) < 0) cleaned.push(c);
+      cur = [];
+    }
+    lines.forEach(function (line) {
+      if (/^=+\s*Etymology\b[^=]*=+\s*$/.test(line)) {
+        if (collecting) flushEtymology();
+        collecting = true;
+        return;
+      }
+      if (collecting && /^=+[^=]/.test(line)) {
+        flushEtymology();
+        collecting = false;
+        return;
+      }
+      if (collecting) cur.push(line);
+    });
+    if (collecting) flushEtymology();
+    result.etymology = cleaned.join(' / ');
+
+    // 派生词：Derived terms 段（{{col|en|...}} 或 * 列表）
+    var derivedChunks = [];
+    var inDerived = false;
+    var chunkLines = [];
+    function flushDerived() {
+      if (chunkLines.length) derivedChunks.push(chunkLines.join('\n'));
+      chunkLines = [];
+    }
+    lines.forEach(function (line) {
+      if (/^=+\s*Derived terms\s*=+\s*$/.test(line)) {
+        if (inDerived) flushDerived();
+        inDerived = true;
+        return;
+      }
+      if (inDerived && /^=+[^=]/.test(line)) {
+        flushDerived();
+        inDerived = false;
+        return;
+      }
+      if (inDerived) chunkLines.push(line);
+    });
+    if (inDerived) flushDerived();
+
+    var seen = {};
+    function addRawTerm(rawTerm) {
+      var term = String(rawTerm || '').trim();
+      var tm = /^\{\{[^|}]+\|[^|}]*\|([^|}]+)/.exec(term);
+      if (tm) term = tm[1];
+      term = term.replace(/<[^>]*>/g, '');
+      term = term.replace(/^\*+\s*/, '');
+      term = cleanWikiInline(term, word).replace(/\s+/g, ' ').trim();
+      if (!term) return;
+      term.split(/\s*,\s*/).forEach(function (piece) {
+        piece = piece.trim();
+        if (!piece || piece.length > 60) return;
+        if (/^(Thesaurus|Appendix|Category|w|Wiktionary):/i.test(piece)) return;
+        if (seen[piece]) return;
+        seen[piece] = true;
+        result.derived.push(piece);
+      });
+    }
+    derivedChunks.forEach(function (chunk) {
+      // 多行 {{col|en|...}} 模板
+      var s = chunk;
+      var g = 0;
+      while (s.indexOf('{{') >= 0 && g < 100) {
+        g += 1;
+        var st = s.indexOf('{{');
+        var d = 0;
+        var en2 = -1;
+        for (var k = st; k < s.length - 1; k += 1) {
+          if (s.substr(k, 2) === '{{') { d += 1; k += 1; }
+          else if (s.substr(k, 2) === '}}') { d -= 1; k += 1; if (d === 0) { en2 = k + 1; break; } }
+        }
+        if (en2 < 0) { s = s.slice(0, st) + s.slice(st + 2); continue; }
+        var args = splitTopLevel(s.slice(st + 2, en2 - 2), '|').map(function (item) { return item.trim(); });
+        var tname = (args[0] || '').toLowerCase();
+        if (/^col[0-9]?$/.test(tname) || tname === 'columns' || tname === 'der2' || tname === 'der3' || tname === 'der4') {
+          args.slice(1).filter(function (a) { return a !== '' && a !== 'en' && a.indexOf('=') < 0; }).forEach(addRawTerm);
+        }
+        s = s.slice(0, st) + s.slice(en2);
+      }
+      // * 列表
+      chunk.split('\n').forEach(function (line) {
+        var t = line.trim();
+        if (!t || t.charAt(0) !== '*') return;
+        var stripped = t.replace(/^\*+\s*/, '');
+        var mm = /\{\{\s*[lm]\s*\|\s*[a-z-]+\s*\|([^}|]+)/.exec(stripped);
+        if (mm) { addRawTerm(mm[1]); return; }
+        var link = /\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/.exec(stripped);
+        if (link) { addRawTerm(link[1]); return; }
+        addRawTerm(stripped);
+      });
+    });
+    var seenParts = {};
+    result.parts = result.parts.filter(function (part) {
+      var key = part.text + '|' + part.gloss;
+      if (!part.text || seenParts[key]) return false;
+      seenParts[key] = true;
+      return true;
+    });
+    return result;
+  }
+
+  var morphCache = {};
+  var lookupWaiters = {};
+  var morphState = { entryId: null, token: 0 };
+
+  window.__lookupResult = function (id, wikitext, error) {
+    var waiter = lookupWaiters[id];
+    if (!waiter) return;
+    delete lookupWaiters[id];
+    waiter({ wikitext: wikitext, error: error });
+  };
+
+  function lookupWiki(word) {
+    return new Promise(function (resolve) {
+      if (!window.Native || typeof Native.lookupWord !== 'function') {
+        resolve({ error: '这个版本不支持在线词源查询' });
+        return;
+      }
+      var id = 'w' + Date.now().toString(36) + Math.floor(Math.random() * 10000).toString(36);
+      lookupWaiters[id] = resolve;
+      try {
+        Native.lookupWord(word, id);
+      } catch (error) {
+        delete lookupWaiters[id];
+        resolve({ error: error.message });
+      }
+    });
+  }
+
+  function closeMorph() {
+    morphState.token += 1;
+    var panel = $('morph-panel');
+    if (panel) panel.hidden = true;
+  }
+
+  function morphChip(text, meaning, extraClass) {
+    return '<span class="morph-chip' + (extraClass ? ' ' + extraClass : '') + '"><b>' + esc(text) + '</b>' +
+      (meaning ? '<small>' + esc(meaning) + '</small>' : '') + '</span>';
+  }
+
+  function morphAttribution(word) {
+    return '词源与派生词来自 <a href="https://en.wiktionary.org/wiki/' + encodeURIComponent(word) +
+      '" target="_blank" rel="noreferrer">Wiktionary</a>（CC BY-SA 3.0，英文原文自动简化）；本地词缀释义为内置简表，仅作参考。';
+  }
+
+  function renderMorphWiki(parsed, word) {
+    var box = $('morph-wiki');
+    if (!box) return;
+    var html = '';
+    if (parsed.parts && parsed.parts.length) {
+      html += '<p class="morph-label">构词（Wiktionary 词源拆分）</p><div class="morph-chips">' +
+        parsed.parts.map(function (part) { return morphChip(part.text, part.gloss); }).join('<span class="morph-plus">+</span>') +
+        '</div>';
+    }
+    if (parsed.etymology) {
+      html += '<p class="morph-label">词源（自动简化）</p><p class="morph-etym">' + esc(parsed.etymology) + '</p>';
+    }
+    if (parsed.derived && parsed.derived.length) {
+      html += '<p class="morph-label">派生词（' + parsed.derived.length + ' 个）</p><div class="morph-chips">' +
+        parsed.derived.map(function (term) { return '<span class="morph-term">' + esc(term) + '</span>'; }).join('') +
+        '</div>';
+    } else if (parsed.found) {
+      html += '<p class="morph-label">派生词</p><p class="hint">Wiktionary 没有为这个词列出派生词（可能是变形词、短语或缺少该段）。</p>';
+    }
+    if (!html) {
+      html = '<p class="hint">Wiktionary 上没有找到这个词的英语词源条目，只有上面的本地词缀分析。</p>';
+    }
+    box.innerHTML = html;
+    $('morph-note').innerHTML = morphAttribution(word);
+  }
+
+  function openMorph(entryId) {
+    var batch = currentBatch();
+    var entry = batch && batch.entries.filter(function (item) { return item.id === entryId; })[0];
+    if (!entry) return;
+    if (langOfEntry(entry) !== 'en') { toast('词根词缀与派生词目前只支持英语单词'); return; }
+    var word = String(entry.english || '').trim();
+    morphState.token += 1;
+    var token = morphState.token;
+    morphState.entryId = entryId;
+    $('morph-word').textContent = word;
+    $('morph-panel').hidden = false;
+
+    // 本地词缀表：离线也能看
+    var local = analyzeAffixes(word);
+    var localHtml = '';
+    if (local.prefixes.length || local.suffixes.length) {
+      var segs = [];
+      local.prefixes.forEach(function (item) { segs.push(morphChip(item.text, item.meaning)); });
+      if (local.stem) segs.push(morphChip(local.stem, '词干', 'stem'));
+      local.suffixes.forEach(function (item) { segs.push(morphChip(item.text, item.meaning)); });
+      localHtml += '<p class="morph-label">可能的结构（本地词缀表）</p><div class="morph-chips">' + segs.join('<span class="morph-plus">+</span>') + '</div>';
+    }
+    if (local.roots.length) {
+      localHtml += '<p class="morph-label">可能含词根</p><div class="morph-chips">' +
+        local.roots.map(function (item) { return morphChip(item.text, item.meaning); }).join('') + '</div>';
+    }
+    if (!localHtml) localHtml = '<p class="hint">本地词缀表没有匹配到明显的前缀/后缀；看下面的 Wiktionary 词源。</p>';
+    $('morph-local').innerHTML = localHtml;
+
+    var key = word.toLowerCase();
+    var cached = morphCache[key];
+    if (cached && !cached.failed) { renderMorphWiki(cached, word); return; }
+    var box = $('morph-wiki');
+    box.innerHTML = '<p class="hint">正在查 Wiktionary 的词源与派生词…</p>';
+    $('morph-note').textContent = '';
+    lookupWiki(word).then(function (res) {
+      if (morphState.token !== token) return;
+      if (res.error || !res.wikitext) {
+        box.innerHTML = '<p class="hint">没查到 Wiktionary 词源' + (res.error ? '：' + esc(res.error) : '（空结果）') + '。离线时只能看上面的本地词缀分析。</p>';
+        morphCache[key] = { failed: true };
+        return;
+      }
+      var parsed = parseWikiWord(res.wikitext, word);
+      morphCache[key] = parsed;
+      renderMorphWiki(parsed, word);
+    });
+  }
+
   var POS_TOKENS = ['vt./vi.', 'vt.', 'vi.', 'n.', 'v.', 'adj.', 'adv.', 'prep.', 'conj.', 'pron.', 'num.', 'art.', 'interj.', 'aux.', 'phr.', 'abbr.', '系动词', '词性待确认'];
 
   function normalizePos(raw) {
@@ -383,6 +825,9 @@
     var segDots = [['word', '单词'], ['spell', '拼读'], ['zh', '释义']].map(function (pair) {
       return '<i class="' + (playing && play.kind === pair[0] ? 'on' : '') + '"></i>';
     }).join('');
+    var morphControl = langOfEntry(entry) === 'en'
+      ? '<button class="pos morph-btn" type="button" data-morph="' + esc(entry.id) + '" title="词根词缀与派生词">词根</button>'
+      : '';
 
     var posControl = editing === 'pos'
       ? '<input class="edit-input" data-input="pos" value="' + esc(zhPending ? '' : entry.pos) + '" />'
@@ -400,7 +845,7 @@
       '<span class="seq">' + entry.seq + '</span>' +
       '<div class="row-main">' +
         '<div class="meta"><span class="cat">' + esc(entry.category) + '</span>' +
-        '<span class="initial">' + esc(entry.initial) + '</span>' + posControl + '</div>' +
+        '<span class="initial">' + esc(entry.initial) + '</span>' + posControl + morphControl + '</div>' +
         enControl + zhControl +
       '</div>' +
       '<div class="audio">' +
@@ -1005,6 +1450,11 @@
         var name = groupButton.getAttribute('data-group');
         state.collapsed[name] = !state.collapsed[name];
         renderList();
+        return;
+      }
+      var morphButton = target.closest('[data-morph]');
+      if (morphButton) {
+        openMorph(morphButton.getAttribute('data-morph'));
         return;
       }
       var playButton = target.closest('[data-play]');
@@ -1614,6 +2064,9 @@
     }
     $('btn-ocr').addEventListener('click', function () { void runOcr(false); });
     $('btn-camera').addEventListener('click', function () { void runOcr(true); });
+
+    // ---- 词根词缀面板 ----
+    $('btn-morph-close').addEventListener('click', closeMorph);
 
     // ---- 播放刚导出的音频 ----
     var lastAudioUri = '';

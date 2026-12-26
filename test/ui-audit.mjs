@@ -158,6 +158,10 @@ await context.addInitScript((data) => {
     stop: () => {},
     pickImage: () => {},
     takePhoto: () => {},
+    lookupWord: (word, id) => {
+      const text = '==English==\n===Etymology===\nFrom {{prefix|en|un|' + word + '}}.\n====Derived terms====\n{{col|en|' + word + 'ly|' + word + 'ness|un' + word + '}}\n';
+      setTimeout(() => window.__lookupResult(id, text, ''), 0);
+    },
     renderEntry: () => {},
     playFile: () => {},
     saveFile: () => 'ok:下载/DSH-Go/demo',
@@ -264,6 +268,39 @@ const clip = await clippedText();
 check('没有文字被截断', clip.length === 0, clip.join(', '));
 const tiny = await smallTargets();
 check('触控目标不小于 36px 高', tiny.length === 0, tiny.join(', '));
+
+// 英语词根词缀面板
+const morphBtn = page.locator('[data-morph]').first();
+const hasMorph = await morphBtn.count() > 0;
+check('英语词条行有「词根」按钮', hasMorph);
+if (hasMorph) {
+  await morphBtn.click();
+  await page.waitForTimeout(120);
+  const morph = await page.evaluate(() => {
+    const panel = document.getElementById('morph-panel');
+    if (!panel || panel.hidden) return { open: false };
+    const close = document.getElementById('btn-morph-close');
+    const rect = close.getBoundingClientRect();
+    return {
+      open: true,
+      word: document.getElementById('morph-word').textContent,
+      overflow: panel.scrollWidth - panel.clientWidth,
+      closeHeight: Math.round(rect.height),
+      wiki: document.getElementById('morph-wiki').textContent,
+      local: document.getElementById('morph-local').textContent,
+      note: document.getElementById('morph-note').textContent,
+      chips: panel.querySelectorAll('.morph-chip').length,
+    };
+  });
+  check('词根面板打开并有内容', morph.open && morph.word.length > 0 && morph.chips > 0, JSON.stringify(morph).slice(0, 200));
+  check('词根面板无横向溢出', morph.open && morph.overflow <= 1, String(morph.overflow));
+  check('词根面板关闭按钮够大', morph.open && morph.closeHeight >= 36, morph.open ? String(morph.closeHeight) : '');
+  check('词根面板显示派生词与出处', morph.open && morph.wiki.includes('派生词') && morph.note.includes('Wiktionary'), String(morph.wiki).slice(0, 80));
+  await page.screenshot({ path: join(shots, 'morph.png') });
+  await page.click('#btn-morph-close');
+  await page.waitForTimeout(80);
+  check('词根面板能关闭', await page.evaluate(() => document.getElementById('morph-panel').hidden));
+}
 
 const chip = await page.evaluate(() => {
   const node = document.getElementById('voice-chip');
